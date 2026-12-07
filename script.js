@@ -208,6 +208,8 @@ const I18N = {
     "land.teachersTitle": "مدرسونا",
     "land.watch": "شاهد فيديو تعريفي",
     "login.badCreds": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
+    "login.noRecord":
+      "تم تسجيل الدخول، بس سجل حسابك مش موجود. جرّب تاني بعد شويّة.",
     "login.forgotBody":
       "في هذه النسخة يتم تغيير كلمة المرور من لوحة الإدارة. أرسل بريدك إلى الدعم وسنعيد تعيينها لك.",
     "login.forgotTitle": "استعادة كلمة المرور",
@@ -747,6 +749,8 @@ const I18N = {
     "land.teachersTitle": "Our teachers",
     "land.watch": "Watch intro",
     "login.badCreds": "Wrong email or password",
+    "login.noRecord":
+      "Signed in, but your account record was not found. Try again in a moment.",
     "login.forgotBody":
       "In this version passwords are changed from the admin dashboard. Send your email to support and we will reset it for you.",
     "login.forgotTitle": "Reset your password",
@@ -1439,7 +1443,11 @@ const Data = {
     const m = String(mail || "")
       .trim()
       .toLowerCase();
-    return this._load().users.find((u) => u.email.toLowerCase() === m) || null;
+    return (
+      this._load().users.find(
+        (u) => String(u.email || "").toLowerCase() === m,
+      ) || null
+    );
   },
   saveUser(user) {
     const db = this._load();
@@ -2791,8 +2799,8 @@ function renderHome() {
   }
   $("#year").textContent = new Date().getFullYear();
   const students = Data.getUsers().filter((u) => u.role === "student").length;
-  $("#stripStudents").textContent = 142;
-  $("#stripCourses").textContent = courses.length + 14;
+  $("#stripStudents").textContent = students;
+  $("#stripCourses").textContent = courses.length;
 }
 
 /* ============================================================
@@ -3345,6 +3353,37 @@ function renderLoginForm() {
   $("#loginEmail").focus();
 }
 
+// بعد الدخول بنستنى سجل الحساب يجي من السيرفر (لقطة أو قراءة مباشرة)
+async function waitForAccount(email) {
+  const mail = String(email || "").trim().toLowerCase();
+  for (let i = 0; i < 20; i++) {
+    if (Data.getUserByEmail(mail)) return true;
+    try {
+      if (Sync._fs) {
+        const q = await Sync._fs
+          .collection("users")
+          .where("email", "==", mail)
+          .limit(1)
+          .get();
+        if (!q.empty) {
+          const d = q.docs[0];
+          const me = Object.assign({ id: d.id }, d.data());
+          const db = Data._load();
+          db.users = (db.users || [])
+            .filter((u) => u.id !== me.id)
+            .concat([me]);
+          Data._saveLocal();
+          if (Data.getUserByEmail(mail)) return true;
+        }
+      }
+    } catch (err) {
+      console.warn("login account", err);
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return false;
+}
+
 $("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = $("#loginEmail").value.trim();
@@ -3358,10 +3397,16 @@ $("#loginForm").addEventListener("submit", async (e) => {
       toast(t("login.badCreds"), "err");
       return;
     }
+    // بنستنى سجل الحساب نفسه يوصل قبل ما نقرر الدور
+    try {
+      await waitForAccount(email);
+    } catch (err) {
+      console.warn("login account", err);
+    }
   }
   const user = Data.getUserByEmail(email);
   if (!user) {
-    toast(t("login.badCreds"), "err");
+    toast(Sync.enabled ? t("login.noRecord") : t("login.badCreds"), "err");
     return;
   }
   if (!Sync.enabled && user.password !== pass) {
@@ -4426,6 +4471,24 @@ function revenueChart(values, labels) {
   </svg>`;
 }
 
+// إيرادات آخر ٧ شهور من المدفوعات المعتمدة (مفيش أرقام تجريبية)
+function monthlyRevenue(approved) {
+  const out = [];
+  const now = new Date();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const sum = (approved || []).reduce((s, p) => {
+      const t = p.createdAt ? new Date(p.createdAt) : null;
+      if (!t || isNaN(t.getTime())) return s;
+      if (t.getFullYear() !== d.getFullYear() || t.getMonth() !== d.getMonth())
+        return s;
+      return s + (Number(p.amount) || 0);
+    }, 0);
+    out.push(sum);
+  }
+  return out;
+}
+
 function renderAdmin() {
   const user = Data.currentUser();
   if (!user) return;
@@ -4437,7 +4500,7 @@ function renderAdmin() {
   const payments = Data.getPayments();
   const approved = payments.filter((p) => p.status === "approved");
   const pending = payments.filter((p) => p.status === "pending");
-  const revenue = approved.reduce((s, p) => s + p.amount, 0) + 12450;
+  const revenue = approved.reduce((s, p) => s + p.amount, 0);
 
   const stLabel = {
     pending:
@@ -4586,8 +4649,8 @@ function renderAdmin() {
 
   const content = `
   <div class="stat-grid">
-    ${statHTML("green", "users", t("ad.statStudents"), students.length + 137)}
-    ${statHTML("blue", "book", t("nav.courses"), courses.length + 14)}
+    ${statHTML("green", "users", t("ad.statStudents"), students.length)}
+    ${statHTML("blue", "book", t("nav.courses"), courses.length)}
     ${statHTML("orange", "cash", t("ad.statRevenue"), money(revenue))}
     ${statHTML("purple", "card", t("ad.statPending"), pending.length)}
   </div>
@@ -4596,10 +4659,9 @@ function renderAdmin() {
     <div class="card">
       <div class="card__head">
         <span class="card__title">${t("ad.totals")}</span>
-        <span class="badge badge--green" dir="ltr">${icon("trend")} +18%</span>
       </div>
       ${revenueChart(
-        [6200, 7400, 8100, 7900, 9800, 11200, 12450],
+        monthlyRevenue(approved),
         months().slice(5).concat(months()[0]),
       )}
       <div class="chart-legend"><span><i style="background:#16C2B4"></i>${t("ad.monthlyRevenue")}</span></div>
@@ -5966,13 +6028,21 @@ function changePassword() {
 
   Sync._readPublic = async function () {
     const fs = this._fs;
+    const prev = Data._load();
     const out = { version: 2, users: [], courses: [], bookings: [], payments: [], results: [], settings: {} };
     const cs = await fs.collection('courses').get();
     out.courses = cs.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    let pub = [];
     try {
       const ts = await fs.collection('teachers_public').get();
-      out.users = ts.docs.map(d => Object.assign({ id: d.id, role: 'teacher' }, d.data()));
+      pub = ts.docs.map(d => Object.assign({ id: d.id, role: 'teacher' }, d.data()));
     } catch (e) { console.warn('teachers_public', e); }
+    // المدرسين العامّين بيتضافوا على المستخدمين الموجودين، مش بيستبدلوهم
+    const pubIds = {};
+    pub.forEach(p => { pubIds[p.id] = true; });
+    out.users = (prev.users || [])
+      .filter(u => u && u.id && !pubIds[u.id])
+      .concat(pub);
     const s = await fs.doc('settings/site').get();
     out.settings = s.exists ? (s.data() || {}) : {};
     this._silent = true; Data._db = out; Data._saveLocal(); this._silent = false;
