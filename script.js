@@ -3311,25 +3311,29 @@ function renderLoginForm() {
   $("#loginEmail").focus();
 }
 
-$("#loginForm").addEventListener("submit", (e) => {
+$("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = $("#loginEmail").value.trim();
   const pass = $("#loginPass").value;
-  const user = Data.getUserByEmail(email);
 
-  if (!user || user.password !== pass) {
+  // Firebase مفعّل، كلمة المرور بتتقارن عند Firebase مش هنا
+  if (Sync.enabled) {
+    try {
+      await Sync.authSignIn(email, pass);
+    } catch (err) {
+      toast(t("login.badCreds"), "err");
+      return;
+    }
+  }
+  const user = Data.getUserByEmail(email);
+  if (!user) {
     toast(t("login.badCreds"), "err");
     return;
   }
-  // الشاشة دي للإدارة والمدرسين بس — الطلاب بيدخلوا برقم العملية
-  if (user.role !== "admin" && user.role !== "teacher") {
-    toast(t("login.studentsNoLogin"), "err");
+  if (!Sync.enabled && user.password !== pass) {
+    toast(t("login.badCreds"), "err");
     return;
   }
-  Data.setSession(user, $("#rememberMe").checked);
-  toast(t("login.welcome") + user.name, "ok");
-  location.hash = "#/" + user.role;
-});
 
 $("#forgotLink").addEventListener("click", (e) => {
   e.preventDefault();
@@ -5849,4 +5853,174 @@ function changePassword() {
         .catch((err) => console.log("SW:", err));
     });
   }
+})();
+/* جزء 1 من 2 */
+/* ============================================================
+   Firebase — دخول حقيقي + قراءة البيانات حسب الدور
+   ============================================================ */
+(function () {
+  if (typeof Sync === 'undefined' || typeof Data === 'undefined') return;
+  const AUTH_SDK = 'https://www.gstatic.com/firebasejs/' + FB_VERSION + '/firebase-auth-compat.js';
+
+  function loadAuthSDK() {
+    if (window.firebase && firebase.auth) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = AUTH_SDK; s.async = false;
+      s.onload = () => res();
+      s.onerror = () => rej(new Error('auth sdk'));
+      document.head.appendChild(s);
+    });
+  }
+
+  function unsubAll() {
+    (Sync._unsubs || []).forEach(f => { try { f(); } catch (e) { } });
+    Sync._unsubs = [];
+  }
+
+  Sync.authSignIn = async function (email, pass) {
+    await loadAuthSDK();
+    this._auth = this._auth || firebase.auth();
+    await this._auth.signInWithEmailAndPassword(String(email || '').trim(), String(pass || ''));
+    await this._bootstrap();
+  };
+  Sync.authSignOut = function () {
+    unsubAll();
+    try { if (this._auth) return this._auth.signOut(); } catch (e) { }
+    return Promise.resolve();
+  };
+
+  Sync.mirrorTeacher = function (t) {
+    if (!this._fs || !this._auth || !this._auth.currentUser) return;
+    if (!t || t.role !== 'teacher' || t.demo) return;
+    const pub = {
+      name: t.name || '', title: t.title || '', price: t.price || 0,
+      photo: t.photo || '', rating: t.rating || 5,
+      video: t.video || null, availability: t.availability || {}, demo: false
+    };
+    this._fs.doc('teachers_public/' + t.id).set(cleanForFS(pub)).catch(e => console.warn('mirror', e));
+  };
+  const _saveUser = Data.saveUser.bind(Data);
+  Data.saveUser = function (u) { const r = _saveUser(u); try { Sync.mirrorTeacher(r); } catch (e) { } return r; };
+  const _updateUser = Data.updateUser.bind(Data);
+  Data.updateUser = function (id, patch) { const r = _updateUser(id, patch); try { Sync.mirrorTeacher(r); } catch (e) { } return r; };
+
+  const _approve = Data.approvePayment.bind(Data);
+  Data.approvePayment = function (id) {
+    const r = _approve(id);
+    try {
+      if (r && r.payment && Sync._fs && Sync._auth && Sync._auth.currentUser) {
+        const p = r.payment;
+        Sync._fs.doc('refs/' + Data.normRef(p.reference)).set(cleanForFS({
+          email: String(p.userEmail || '').toLowerCase(),
+          name: p.userName || '',
+          courseId: p.courseId || '', teacherId: p.teacherId || '',
+          bookingId: p.bookingId || '', createdAt: new Date().toISOString()
+        })).catch(e => console.warn('refs', e));
+      }
+    } catch (e) { }
+    return r;
+  };
+
+  Sync._readPublic = async function () {
+    const fs = this._fs;
+    const out = { version: 2, users: [], courses: [], bookings: [], payments: [], results: [], settings: {} };
+    const cs = await fs.collection('courses').get();
+    out.courses = cs.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    try {
+      const ts = await fs.collection('teachers_public').get();
+      out.users = ts.docs.map(d => Object.assign({ id: d.id, role: 'teacher' }, d.data()));
+    } catch (e) { console.warn('teachers_public', e); }
+    const s = await fs.doc('settings/site').get();
+    out.settings = s.exists ? (s.data() || {}) : {};
+    this._silent = true; Data._db = out; Data._saveLocal(); this._silent = false;
+    this._snapshotLast(out);
+    scheduleRender();
+  };
+   /* جزء 2 من 2 */
+  Sync._readTeacher = async function (email) {
+    const fs = this._fs;
+    await this._readPublic();
+    let uid = '';
+    try {
+      const q = await fs.collection('users').where('email', '==', email).limit(1).get();
+      if (!q.empty) {
+        const d = q.docs[0]; uid = d.id;
+        const me = Object.assign({ id: d.id }, d.data());
+        const db = Data._load();
+        db.users = (db.users || []).filter(u => u.id !== me.id).concat([me]);
+        Data._saveLocal();
+      }
+      if (uid) {
+        const bk = await fs.collection('bookings').where('teacherId', '==', uid).get();
+        const db2 = Data._load();
+        db2.bookings = bk.docs.map(d => Object.assign({ id: d.id }, d.data()));
+        Data._saveLocal();
+      }
+    } catch (e) { console.warn('teacher read', e); }
+    this._snapshotLast(Data._load());
+    scheduleRender();
+  };
+
+  const _bootstrap = Sync._bootstrap.bind(Sync);
+  Sync._bootstrap = async function () {
+    if (!this.enabled) return _bootstrap();
+    unsubAll();
+    await loadAuthSDK();
+    this._auth = this._auth || firebase.auth();
+    const u = await new Promise(res => {
+      const un = this._auth.onAuthStateChanged(x => { un(); res(x); });
+    });
+    if (!u) { await this._readPublic(); return; }
+    const email = String(u.email || '').toLowerCase();
+    let role = '';
+    try {
+      const st = await this._fs.doc('staff/' + u.uid).get();
+      role = st.exists ? String((st.data() || {}).role || '') : '';
+    } catch (e) { console.warn('staff', e); }
+    if (role === 'admin') return _bootstrap();
+    await this._readTeacher(email);
+  };
+
+  window.codeSubmit = async function () {
+    const email = ($('#cEmail').value || '').trim();
+    const ref = ($('#cRef').value || '').trim();
+    if (!email || !ref) { toast(t('q.fillAll'), 'err'); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast(t('q.badEmail'), 'err'); return; }
+    let me = null;
+    if (Sync.enabled && Sync._fs) {
+      try {
+        const snap = await Sync._fs.doc('refs/' + Data.normRef(ref)).get();
+        if (snap.exists) {
+          const d = snap.data() || {};
+          const mail = String(d.email || '').toLowerCase();
+          if (mail && mail !== email.toLowerCase()) { toast(t('q.refEmail'), 'err'); return; }
+          me = {
+            id: 'ref-' + Data.normRef(ref), name: d.name || email.split('@')[0], email: email,
+            role: 'student', status: 'active', demo: false, phone: '', city: '', grade: '',
+            courses: d.courseId ? [d.courseId] : [], progress: {}
+          };
+        }
+      } catch (e) { console.warn('refs', e); }
+    }
+    if (!me) {
+      const loc = Data.useReference(email, ref);
+      if (!loc.ok) {
+        const key = { missing: 'q.refMissing', email: 'q.refEmail', pending: 'q.refPending', rejected: 'q.refRejected' }[loc.reason] || 'q.refMissing';
+        toast(t(key), 'err');
+        return;
+      }
+      me = loc.user;
+    } else {
+      const db = Data._load();
+      db.users = (db.users || []).filter(x => x.id !== me.id).concat([me]);
+      Data._saveLocal();
+    }
+    Data.setSession(me, true);
+    toast(t('q.welcome') + me.name, 'ok');
+    location.hash = (me.courses && me.courses.length) ? ('#/course/' + me.courses[0]) : '#/student';
+  };
+
+  const _clear = Data.clearSession.bind(Data);
+  Data.clearSession = function () { _clear(); Sync.authSignOut(); };
 })();
