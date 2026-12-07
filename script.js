@@ -3334,7 +3334,15 @@ $("#loginForm").addEventListener("submit", async (e) => {
     toast(t("login.badCreds"), "err");
     return;
   }
-
+// الشاشة دي للإدارة والمدرسين بس، الطلاب بيدخلوا برقم العملية
+  if (user.role !== "admin" && user.role !== "teacher") {
+    toast(t("login.studentsNoLogin"), "err");
+    return;
+  }
+  Data.setSession(user, $("#rememberMe").checked);
+  toast(t("login.welcome") + user.name, "ok");
+  location.hash = "#/" + user.role;
+});
 $("#forgotLink").addEventListener("click", (e) => {
   e.preventDefault();
   openModal(`<h3>${t("login.forgotTitle")}</h3>
