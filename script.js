@@ -4,14 +4,13 @@
    سيب apiKey فاضي لو مش عايز Firebase: الموقع هيشتغل محلي على المتصفح زي الأول، من غير أي طلب شبكة.
    ============================================================ */
 const FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: "",
+  apiKey: "AIzaSyCwZNiHfUUQxkGP87zaIvn0lR7t0blgTZE",
+  authDomain: "yalla-feac1.firebaseapp.com",
+  projectId: "yalla-feac1",
+  storageBucket: "yalla-feac1.firebasestorage.app",
+  messagingSenderId: "509158819701",
+  appId: "1:509158819701:web:d4948c55423377d9c6753c",
 };
-
 /* ============================================================
    0) اللغة — Language (عربي / English)
    كل نص في الواجهة بيتجاب من القاموس ده عن طريق t('key').
