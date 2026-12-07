@@ -1366,7 +1366,24 @@ const Data = {
       this._db = null;
     }
     if (!this._db) {
-      this._db = seedData();
+      let fbOn = false;
+      try {
+        fbOn = !!(typeof Sync !== "undefined" && Sync.enabled);
+      } catch (e) {
+        fbOn = false;
+      }
+      // مع Firebase: نبدأ فاضي، من غير Firebase: البيانات التجريبية زي الأول
+      this._db = fbOn
+        ? {
+            version: 2,
+            users: [],
+            courses: [],
+            bookings: [],
+            payments: [],
+            results: [],
+            settings: {},
+          }
+        : seedData();
       this._save();
     } else {
       // ترقية بيانات قديمة: فيديو المدرس + رابط المحاضرة
