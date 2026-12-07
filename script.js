@@ -1912,7 +1912,7 @@ const Sync = {
       }
     }
     // أول تشغيل: نرفع البيانات الموجودة عندنا (التجريبية) ونعلّم إننا زرعنا
-    await this._seed(local);
+    //await this._seed(local);
     this._snapshotLast(local);
     this._listen();
   },
