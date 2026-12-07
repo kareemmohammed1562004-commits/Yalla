@@ -2010,11 +2010,28 @@ const Sync = {
                 String(a.createdAt || ""),
               ),
             );
+
+          // أي سجل محلي لسه ماوصلش للسيرفر مينفعش تتمسحه لقطة قديمة
+          const sent = this._last[col] || {};
+          const have = {};
+          items.forEach((x) => {
+            have[x.id] = true;
+          });
+          const kept = [];
+          (db[col] || []).forEach((x) => {
+            if (x && x.id && !have[x.id] && !sent[x.id]) {
+              items.push(x);
+              kept.push(x.id);
+            }
+          });
           this._silent = true;
           db[col] = items;
           Data._saveLocal();
           this._silent = false;
           this._snapshotLast(db, col);
+          kept.forEach((id) => {
+            delete this._last[col][id];
+          });
           scheduleRender();
         },
         (err) => {
