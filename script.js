@@ -2781,7 +2781,7 @@ function teacherCardHTML(tch) {
       <p>${esc(teacherTitle(tch))}</p>
       <div class="stars" style="justify-content:center;margin-top:8px">${icon("star")} ${tch.rating || 4.5}</div>
     </a>
-    <a class="btn btn--soft btn--sm" style="margin-top:12px;width:100%" href="#/booking/${tch.id}">${t("common.bookLesson")}</a>
+    <a class="btn btn--soft btn--sm" style="margin-top:12px;width:100%" href="#/teacher-profile/${tch.id}">${t("common.bookLesson")}</a>
   </div>`;
 }
 
