@@ -3466,3 +3466,9 @@ select.input {
   .lp-nav__inner .btn—sm{padding:9px 12px;font-size:12.5px}
   .lp-nav__inner .lang-btn{width:34px;height:34px;font-size:12px}
 }
+/* كارت المدرس يتمركز في نص الصفحة */
+#homeTeachers:has(> :only-child){grid-template-columns:minmax(0,260px);justify-content:center}
+@media (min-width:561px){
+  #homeTeachers:has(> :nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,260px));justify-content:center}
+  #homeTeachers:has(> :nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,260px));justify-content:center}
+}
