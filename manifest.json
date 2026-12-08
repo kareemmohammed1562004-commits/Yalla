@@ -9,6 +9,6 @@
   "lang": "ar",
   "dir": "rtl",
   "icons": [
-    { "src": "icon-512.png.jpeg", "sizes": "512x512", "type": "image/png/jpeg", "purpose": "any" }
+    { "src": "icon-512.png.jpeg", "sizes": "1254x1254", "type": "image/jpeg", "purpose": "any" }
   ]
 }
