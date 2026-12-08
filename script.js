@@ -531,6 +531,16 @@ const I18N = {
     "tc.hoursHint": "علّم الساعات اللي بتدرّس فيها، وهي اللي هتظهر للطالب.",
     "tc.empty": "لسه مفيش مدرسين",
     "tc.saved": "تم حفظ المدرس",
+    "tc.authCreated": "اتعمل حساب دخول للمدرس على نفس الإيميل",
+    "tc.authExists":
+      "فيه حساب دخول بالإيميل ده بالفعل — استخدم «تغيير كلمة المرور»",
+    "tc.authWeak": "كلمة المرور ضعيفة، ٦ حروف على الأقل",
+    "tc.authFail": "مش قادرين نعمل حساب الدخول",
+    "tc.changePass": "تغيير كلمة المرور",
+    "tc.passChanged": "كلمة مرور المدرس اتغيرت",
+    "tc.passFail":
+      "مش قادرين نغيّر كلمة المرور — الحساب مش موجود في Firebase Auth أو كلمة المرور القديمة اتغيرت",
+    "tc.passSame": "كلمة المرور الجديدة زي القديمة",
     "tc.needName": "اكتب اسم المدرس",
     "tc.needPrice": "اكتب سعر الحصة",
     "tc.needHours": "علّم ساعة واحدة على الأقل",
@@ -1076,6 +1086,16 @@ const I18N = {
     "tc.hoursHint": "Tick the hours you teach. These are what students see.",
     "tc.empty": "No teachers yet",
     "tc.saved": "Teacher saved",
+    "tc.authCreated": "Teacher sign-in account created",
+    "tc.authExists":
+      "A sign-in account already uses this email — use Change password instead",
+    "tc.authWeak": "Password is too weak, use at least 6 characters",
+    "tc.authFail": "Could not create the sign-in account",
+    "tc.changePass": "Change password",
+    "tc.passChanged": "Teacher password changed",
+    "tc.passFail":
+      "Could not change the password — the account is missing in Firebase Auth or the old password changed",
+    "tc.passSame": "The new password is the same as the old one",
     "tc.needName": "Enter the teacher's name",
     "tc.needPrice": "Enter the session price",
     "tc.needHours": "Tick at least one hour",
@@ -4100,6 +4120,33 @@ function resetSessionForm() {
 }
 
 /* ---------- صفحة المدرس العامة ---------- */
+// أول يوم فيه مواعيد فعلية (بنتخطى النهارده لو كل مواعيده عدّت)
+function firstAvailableDay(tch) {
+  const now = new Date();
+  const daysList = nextDays(14);
+  for (let i = 0; i < daysList.length; i++) {
+    const d = daysList[i];
+    const hours = teacherHours(tch, d);
+    if (!hours.length) continue;
+    const isToday = dateKey(d) === dateKey(now);
+    const usable = hours.filter((h) => {
+      if (!isToday) return true;
+      const parts = h.split(":").map(Number);
+      return (
+        new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate(),
+          parts[0],
+          parts[1],
+        ) > now
+      );
+    });
+    if (usable.length) return dateKey(d);
+  }
+  return null;
+}
+
 // منتقي المواعيد في صفحة المدرس: يوم + ساعة، والمحجوز مقفول
 function slotPickerHTML(tch) {
   const daysList = nextDays(14);
@@ -4108,8 +4155,13 @@ function slotPickerHTML(tch) {
     .map((d) => {
       const iso = dateKey(d);
       const sel = pickState.day === iso ? " sel" : "";
-      return `<button class="slot-day${sel}" onclick="profilePickDay('${iso}')">
-      <span>${daysShort()[d.getDay()]}</span><b>${d.getDate()}</b></button>`;
+      // اليوم اللي مفيش فيه ساعات مينفعش يبان قابل للاختيار
+      const has = teacherHours(tch, d).length > 0;
+      const dot = has
+        ? `<i style="display:block;width:5px;height:5px;border-radius:50%;background:#16C2B4;margin:4px auto 0"></i>`
+        : "";
+      return `<button class="slot-day${sel}" ${has ? "" : "disabled"} style="${has ? "" : "opacity:.4"}" onclick="profilePickDay('${iso}')">
+      <span>${daysShort()[d.getDay()]}</span><b>${d.getDate()}</b>${dot}</button>`;
     })
     .join("");
 
@@ -4158,8 +4210,13 @@ function slotPickerHTML(tch) {
     ${chosen}`;
 }
 
-function renderTeacherProfile(id) {
+function renderTeacherProfile(id, attempt = 0) {
   const tch = Data.getUser(id);
+  // رابط مباشر أو ريفريش: الداتا العامة ممكن تكون لسه بتوصل، بنستنى بدل ما نحول للرئيسية
+  if (!tch && Sync.enabled && attempt < 15) {
+    setTimeout(() => renderTeacherProfile(id, attempt + 1), 400);
+    return;
+  }
   if (
     !tch ||
     tch.role !== "teacher" ||
@@ -4176,7 +4233,7 @@ function renderTeacherProfile(id) {
   const studentsCount = courses.reduce((a, c) => a + (c.students || 0), 0);
   if (pickState.teacherId !== tch.id) {
     pickState.teacherId = tch.id;
-    pickState.day = null;
+    pickState.day = firstAvailableDay(tch);
     pickState.slot = null;
   }
 
@@ -4242,7 +4299,7 @@ function renderTeacherProfile(id) {
             : `<div class="empty">${icon("calendar")} ${t("sl.noHours")}</div>`
         }
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
-          <button class="btn btn--blue" onclick="profileContinue()">${t("sl.continue")} ${money(courses.length ? courses[0].price : tch.price || 200)}</button>
+          <button class="btn btn--blue" onclick="profileContinue()" ${pickState.slot ? "" : 'disabled style="opacity:.5"'}>${t("sl.continue")} ${money(courses.length ? courses[0].price : tch.price || 200)}</button>
         </div>
       </div>
     </div>
@@ -4258,6 +4315,10 @@ function renderTeacherProfile(id) {
   </div>`;
 
   $("#app-teacher-profile").innerHTML = html;
+  // اليوم المختار يبان في الشريط الأفقي
+  const selChip = document.querySelector(".slot-day.sel");
+  if (selChip && selChip.scrollIntoView)
+    selChip.scrollIntoView({ block: "nearest", inline: "center" });
 }
 
 function renderTeacher() {
@@ -4610,7 +4671,7 @@ function renderAdmin() {
         <div class="field"><label for="tName">${t("tc.name")}</label><input class="input" id="tName" value="${esc(editT ? editT.name : "")}"></div>
         <div class="field"><label for="tSpec">${t("tc.specialty")}</label><input class="input" id="tSpec" value="${esc(editT ? editT.title || "" : "")}"></div>
         <div class="field"><label for="tEmail">${t("tc.email")}</label><input class="input" id="tEmail" type="email" dir="ltr" style="text-align:left" value="${esc(editT ? editT.email || "" : "")}"></div>
-        <div class="field"><label for="tPass">${t("tc.password")}</label><input class="input" id="tPass" type="text" dir="ltr" style="text-align:left" placeholder="${editT ? t("tc.passwordKeep") : ""}" value="${editT ? esc(editT.password || "") : ""}"></div>
+        <div class="field"><label for="tPass">${t("tc.password")}</label><input class="input" id="tPass" type="text" dir="ltr" style="text-align:left" placeholder="${editT ? t("tc.passwordKeep") : ""}" value="${editT ? esc(editT.password || "") : ""}">${editT ? `<button class="btn btn--soft btn--sm" style="margin-top:8px" onclick="changeTeacherPassword()">${icon("lock")} ${t("tc.changePass")}</button>` : ""}</div>
         <div class="field field--full"><p style="font-size:11.5px;color:var(--muted)">${t("tc.passwordHint")}</p></div>
         <div class="field"><label for="tPrice">${t("tc.price")}</label><input class="input" id="tPrice" type="number" min="0" value="${editT ? editT.price || "" : 200}"></div>
         <div class="field"><label for="tVidLink">${t("tc.videoLink")}</label><input class="input" id="tVidLink" dir="ltr" style="text-align:left" placeholder="https://www.youtube.com/watch?v=..." value="${esc(editT && editT.video && editT.video.kind === "link" ? editT.video.url : "")}"></div>
@@ -4778,7 +4839,93 @@ function onAdminTeacherVideo(ev) {
   rd.readAsDataURL(f);
 }
 
-function saveTeacherAdmin() {
+// ===== حساب دخول المدرس =====
+// بنستخدم نسخة Firebase تانية عشان جلسة الأدمن ما تتأثرش
+function teacherAuth() {
+  const name = "yalla-admin-secondary";
+  let app = null;
+  try {
+    app = firebase.app(name);
+  } catch (e) {
+    app = firebase.initializeApp(FIREBASE_CONFIG, name);
+  }
+  return firebase.auth(app);
+}
+
+function teacherAuthReady() {
+  return (
+    Sync.enabled &&
+    typeof firebase !== "undefined" &&
+    typeof firebase.auth === "function"
+  );
+}
+
+async function createTeacherAccount(email, pass) {
+  try {
+    const auth = teacherAuth();
+    await auth.createUserWithEmailAndPassword(email, pass);
+    await auth.signOut();
+    return { ok: true, code: "" };
+  } catch (err) {
+    return { ok: false, code: (err && err.code) || "" };
+  }
+}
+
+async function setTeacherPassword(email, oldPass, newPass) {
+  try {
+    const auth = teacherAuth();
+    await auth.signInWithEmailAndPassword(email, oldPass);
+    await auth.currentUser.updatePassword(newPass);
+    await auth.signOut();
+    return { ok: true, code: "", created: false };
+  } catch (err) {
+    const code = (err && err.code) || "";
+    // مفيش حساب في Auth لسه؟ بنعمله بالكلمة الجديدة
+    if (code === "auth/user-not-found" || code === "auth/invalid-credential") {
+      const r = await createTeacherAccount(email, newPass);
+      return { ok: r.ok, code: r.code, created: r.ok };
+    }
+    return { ok: false, code: code, created: false };
+  }
+}
+
+async function changeTeacherPassword() {
+  const cur = teacherEditId ? Data.getUser(teacherEditId) : null;
+  if (!cur) {
+    toast(t("tc.needPassword"), "err");
+    return;
+  }
+  const email = ($("#tEmail").value || "").trim();
+  const pass = ($("#tPass").value || "").trim();
+  const oldPass = String(cur.password || "");
+  if (!email || !pass) {
+    toast(t("tc.needPassword"), "err");
+    return;
+  }
+  if (!oldPass || oldPass === pass) {
+    toast(t("tc.passSame"), "err");
+    return;
+  }
+  if (!teacherAuthReady()) {
+    toast(t("tc.authFail"), "err");
+    return;
+  }
+  const r = await setTeacherPassword(email, oldPass, pass);
+  if (r.ok) {
+    Data.updateUser(cur.id, { password: pass });
+    toast(r.created ? t("tc.authCreated") : t("tc.passChanged"), "ok");
+  } else if (
+    r.code === "auth/wrong-password" ||
+    r.code === "auth/invalid-credential" ||
+    r.code === "auth/user-not-found"
+  ) {
+    toast(t("tc.passFail"), "err");
+  } else {
+    toast(t("tc.authFail") + " (" + (r.code || "?") + ")", "err");
+  }
+}
+
+async function saveTeacherAdmin() {
   const name = ($("#tName").value || "").trim();
   const title = ($("#tSpec").value || "").trim();
   const price = Number(($("#tPrice").value || "").trim());
@@ -4822,6 +4969,8 @@ function saveTeacherAdmin() {
   if (adminVideoPending) video = adminVideoPending;
   else if (link) video = { kind: "link", url: link };
 
+  const isNew = !cur;
+  const oldPass = cur ? String(cur.password || "") : "";
   Data.saveUser({
     id: cur ? cur.id : uid("u"),
     role: "teacher",
@@ -4841,6 +4990,21 @@ function saveTeacherAdmin() {
   teacherEditId = null;
   adminVideoPending = null;
   renderAdmin();
+  // حساب الدخول: بنعمله للمدرس الجديد، ولو كلمة المرور اتغيرت بنحدّثها
+  if (!teacherAuthReady()) return;
+  if (isNew) {
+    const r = await createTeacherAccount(email, pass);
+    if (r.ok) toast(t("tc.authCreated"), "ok");
+    else if (r.code === "auth/email-already-in-use")
+      toast(t("tc.authExists"), "err");
+    else if (r.code === "auth/weak-password")
+      toast(t("tc.authWeak"), "err");
+    else toast(t("tc.authFail") + " (" + (r.code || "?") + ")", "err");
+  } else if (oldPass && pass && pass !== oldPass) {
+    const r2 = await setTeacherPassword(email, oldPass, pass);
+    if (r2.ok) toast(r2.created ? t("tc.authCreated") : t("tc.passChanged"), "ok");
+    else toast(t("tc.passFail"), "err");
+  }
 }
 
 function saveManualPayment() {
