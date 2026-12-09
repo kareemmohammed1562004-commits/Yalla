@@ -3473,3 +3473,5 @@ select.input {
   #homeTeachers:has(> :nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,260px));justify-content:center}
 }
 #screen-payment.active .topbar__actions .icon-btn{display:none}
+#screen-payment .exam{max-width:1080px}
+#screen-payment .pay-layout>*{min-width:0}
