@@ -31,6 +31,15 @@ const I18N = {
     "ad.codeCopied": "الكود اتنسخ: ",
     "ad.instapayNo": "رقم إنستاباي",
     "ad.latestStudents": "أحدث الطلاب",
+    "ad.studentsList": "قائمة الطلاب",
+    "ad.studentsHint": "امسح أي طالب متسجّل بالغلط.",
+    "ad.noStudents": "لا يوجد طلاب",
+    "ad.delStudent": "حذف",
+    "ad.delStudentTitle": "حذف الطالب",
+    "ad.delStudentBody1": "هيتم حذف ",
+    "ad.delStudentBody2": " نهائيًا من المنصة، ومش هيقدر يدخل تاني.",
+    "ad.delStudentBtn": "حذف الطالب",
+    "ad.delStudentDone": "تم حذف الطالب",
     "ad.monthlyRevenue": "الإيرادات الشهرية (ج.م)",
     "ad.noPayments": "لا توجد طلبات دفع",
     "ad.noReceipt": "لا يوجد إيصال",
@@ -162,6 +171,7 @@ const I18N = {
     "common.watch": "مشاهدة",
     "f.course": "الدورة",
     "f.date": "التاريخ",
+    "f.email": "الإيميل",
     "f.student": "الطالب",
     "f.time": "الوقت",
     "guard.noAccess": "هذه الصفحة غير متاحة لحسابك",
@@ -601,6 +611,15 @@ const I18N = {
     "ad.codeCopied": "Code copied: ",
     "ad.instapayNo": "InstaPay number",
     "ad.latestStudents": "Newest students",
+    "ad.studentsList": "Students",
+    "ad.studentsHint": "Remove any student registered by mistake.",
+    "ad.noStudents": "No students",
+    "ad.delStudent": "Delete",
+    "ad.delStudentTitle": "Delete student",
+    "ad.delStudentBody1": "This permanently removes ",
+    "ad.delStudentBody2": " from the platform.",
+    "ad.delStudentBtn": "Delete student",
+    "ad.delStudentDone": "Student deleted",
     "ad.monthlyRevenue": "Monthly revenue (EGP)",
     "ad.noPayments": "No payment requests",
     "ad.noReceipt": "No receipt",
@@ -734,6 +753,7 @@ const I18N = {
     "common.watch": "Watch",
     "f.course": "Course",
     "f.date": "Date",
+    "f.email": "Email",
     "f.student": "Student",
     "f.time": "Time",
     "guard.noAccess": "This page is not available for your account",
@@ -5102,6 +5122,22 @@ function renderAdmin() {
     </div>
   </div>
 
+  <div class="card" id="studentsCard">
+    <div class="card__head"><span class="card__title">${t("ad.studentsList")}</span><span class="badge badge--grey">${students.length}</span></div>
+    <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">${t("ad.studentsHint")}</p>
+    <div class="table-wrap table-wrap--stack">
+      <table class="table table--stack">
+        <thead><tr><th>${t("f.student")}</th><th>${t("f.email")}</th><th>${t("th.action")}</th></tr></thead>
+        <tbody>${students.length ? students.map((u) => `
+          <tr>
+            <td data-l="${t("f.student")}"><b>${esc(u.name)}</b></td>
+            <td data-l="${t("f.email")}" dir="ltr" style="text-align:start">${esc(u.email || "—")}</td>
+            <td data-l="${t("th.action")}"><button class="btn btn--danger btn--sm" onclick="askDeleteStudent('${u.id}')">${t("ad.delStudent")}</button></td>
+          </tr>`).join("") : `<tr><td colspan="3"><div class="empty">${t("ad.noStudents")}</div></td></tr>`}</tbody>
+      </table>
+    </div>
+  </div>
+
   ${teachersCard}
 
   ${manualCard}
@@ -5449,6 +5485,24 @@ function doReject(id) {
   Data.rejectPayment(id);
   closeModal();
   toast(t("ad.rejectedToast"));
+  renderAdmin();
+}
+
+function askDeleteStudent(id) {
+  const u = Data.getUser(id);
+  if (!u) return;
+  openModal(`<h3>${t("ad.delStudentTitle")}</h3>
+    <p>${t("ad.delStudentBody1")}<b>${esc(u.name)}</b>${t("ad.delStudentBody2")}</p>
+    <p style="margin-top:8px;font-size:12.5px;color:var(--muted)" dir="ltr">${esc(u.email || "")}</p>
+    <div class="modal__actions">
+      <button class="btn btn--danger" onclick="doDeleteStudent('${id}')">${t("ad.delStudentBtn")}</button>
+      <button class="btn btn--outline" onclick="closeModal()">${t("common.cancel")}</button>
+    </div>`);
+}
+function doDeleteStudent(id) {
+  Data.deleteUser(id);
+  closeModal();
+  toast(t("ad.delStudentDone"));
   renderAdmin();
 }
 
