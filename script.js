@@ -491,6 +491,7 @@ const I18N = {
     "js.with": "مع",
     "js.teacherLink": "لينك المدرس (لو موجود)",
     "js.note": "الجلسة بتشتغل من المتصفح على طول — مش محتاج تنزّل أي برنامج.",
+    "js.openedTitle": "المدرس فتح جلستك",
     "js.subtitle": "مكالمة فيديو من المتصفح، من غير تنزيل أي برنامج",
     "q.welcome": "أهلًا ",
     "q.refMissing": "الرقم ده مش موجود، اتأكد من الإدارة",
@@ -595,6 +596,23 @@ const I18N = {
     "td.hoursCard": "مواعيدي الأسبوعية",
     "td.saveHours": "حفظ المواعيد",
     "td.hoursSaved": "المواعيد اتحدثت",
+    "td.bookSession": "احجز جلسة",
+    "td.myStudentsHint": "الطلاب اللي حجزوا معاك. من هنا تحجز معاهم جلسة أو تمسح حساب اتسجل بالغلط.",
+    "td.myStudentsList": "طلابي",
+    "td.noStudentsYet": "لسه مفيش طالب حجز معاك",
+    "td.scheduleBadTime": "اختار تاريخ ووقت الأول",
+    "td.scheduleBtn": "تأكيد الحجز",
+    "td.scheduleDone": "تم حجز الجلسة",
+    "td.scheduleHint": "الجلسة بتفتح من المنصة قبل الموعد بـ ١٥ دقيقة، والطالب بيلاقيها في حجوزاته.",
+    "td.schedulePast": "الوقت ده عدّى، اختار وقت جاي",
+    "td.scheduleTaken": "عندك حجز تاني في الوقت ده",
+    "td.scheduleTitle": "احجز جلسة مع",
+    "td.sessionTitle": "جلسة",
+    "td.studentSessions": "الجلسات",
+    "td.openSessionBtn": "إنشاء جلسة",
+    "td.sessionOpened": "الجلسة اتفتحت، والطالب هيشوف إشعار في المنصة",
+    "td.notYetShort": "لسه مفتحش",
+    "td.endedShort": "الموعد عدّى",
   },
   en: {
     "ad.approveBody1": "This approves payment for ",
@@ -1079,6 +1097,7 @@ const I18N = {
     "js.with": "with",
     "js.teacherLink": "Teacher's link (if any)",
     "js.note": "The room runs in your browser. Nothing to install.",
+    "js.openedTitle": "Your teacher opened the session",
     "js.subtitle": "A video call in your browser, nothing to install",
     "q.welcome": "Welcome ",
     "q.refMissing": "That reference isn't found, check with admin",
@@ -1184,6 +1203,23 @@ const I18N = {
     "td.hoursCard": "My weekly hours",
     "td.saveHours": "Save hours",
     "td.hoursSaved": "Hours updated",
+    "td.bookSession": "Schedule a session",
+    "td.myStudentsHint": "Students who booked with you. Schedule a session with them, or remove an account created by mistake.",
+    "td.myStudentsList": "My students",
+    "td.noStudentsYet": "No student has booked with you yet",
+    "td.scheduleBadTime": "Pick a date and time first",
+    "td.scheduleBtn": "Confirm booking",
+    "td.scheduleDone": "Session booked",
+    "td.scheduleHint": "The session opens in the platform 15 minutes before it starts, and the student finds it in their bookings.",
+    "td.schedulePast": "That time has passed, pick a future one",
+    "td.scheduleTaken": "You already have a booking at that time",
+    "td.scheduleTitle": "Schedule a session with",
+    "td.sessionTitle": "Session",
+    "td.studentSessions": "Sessions",
+    "td.openSessionBtn": "Create session",
+    "td.sessionOpened": "Session opened. The student sees a notice in the platform.",
+    "td.notYetShort": "Not open yet",
+    "td.endedShort": "Time passed",
   },
 };
 
@@ -3723,7 +3759,11 @@ function topbarHTML(title, subtitle, user) {
     </div>
     <div class="topbar__actions">
       ${langButtonHTML()}
-      <button class="icon-btn" onclick="toast('${t("shell.noNotifications")}')" aria-label="${t("shell.notifications")}">${icon("bell")}</button>
+      <button class="icon-btn" style="position:relative" onclick="openNotices()" aria-label="${t("shell.notifications")}">${icon("bell")}${
+        sessionNotices(user).length
+          ? '<span style="position:absolute;top:7px;inset-inline-end:9px;width:8px;height:8px;border-radius:50%;background:#ef4444"></span>'
+          : ""
+      }</button>
       <a class="icon-btn" href="#/profile" aria-label="${t("shell.profile")}">${icon("user")}</a>
     </div>
   </div>`;
@@ -3922,6 +3962,7 @@ function renderStudent() {
     : `<div class="empty">${icon("video")} ${t("st.enrollToStart")}</div>`;
 
   const content = `
+  ${sessionNoticeHTML(user)}
   ${banner}
   <div class="stat-grid">
     ${statHTML("blue", "book", t("nav.courses"), myIds.length)}
@@ -4016,7 +4057,23 @@ function sessionEnd(b) {
 function sessionOpen(b) {
   if (!b) return false;
   const now = Date.now();
+  if (b.sessionOpenedAt) return now <= sessionEnd(b) + 30 * 60000;
   return now >= sessionStart(b) - SESSION_LEAD_MS && now <= sessionEnd(b);
+}
+
+// وقت فتح الجلسة: من ١٥ دقيقة قبل الموعد لحد آخرها، وبس للحجوزات المؤكدة
+function sessionGate(b) {
+  if (!b) return "none";
+  if (
+    b.status === "pending" ||
+    b.status === "cancelled" ||
+    b.status === "rejected"
+  )
+    return "none";
+  const now = Date.now();
+  if (now < sessionStart(b) - SESSION_LEAD_MS) return "early";
+  if (now > sessionEnd(b)) return "late";
+  return "ok";
 }
 function sessionHint(b) {
   if (!b) return "";
@@ -4040,6 +4097,80 @@ function bookingJoinHTML(b, small) {
   if (b.meetLink)
     return `<a class="${cls}" href="${esc(b.meetLink)}" target="_blank" rel="noopener">${icon("video")} ${t("common.joinLesson")}</a>`;
   return `<button class="btn btn--outline btn--sm" disabled title="${esc(sessionHint(b))}">${icon("video")} ${t("js.notYet")}</button>`;
+}
+
+// زرار "إنشاء جلسة" جنب حجز الطالب — بيشتغل في وقته بس
+function teacherSessionButtonsHTML(b) {
+  const gate = sessionGate(b);
+  if (gate === "none") return "";
+  if (gate === "early")
+    return `<button class="btn btn--outline btn--sm" style="white-space:nowrap" disabled title="${esc(t("js.opensAt"))}">${icon("video")} ${t("td.notYetShort")}</button>`;
+  if (gate === "late")
+    return `<button class="btn btn--outline btn--sm" style="white-space:nowrap" disabled title="${esc(t("js.ended"))}">${icon("video")} ${t("td.endedShort")}</button>`;
+  if (b.sessionOpenedAt) return bookingJoinHTML(b, true);
+  return `<button class="btn btn--teal btn--sm" onclick="openSession('${esc(b.id)}')">${icon("video")} ${t("td.openSessionBtn")}</button>`;
+}
+
+// المدرس بيفتح الجلسة على نفس ميعاد حجز الطالب
+function openSession(id) {
+  const me = Data.currentUser();
+  const b = Data.getBookings().find((x) => x.id === id);
+  if (!me || !b) return;
+  if (sessionGate(b) !== "ok") return toast(t("js.notYet"), "err");
+  Data.updateBooking(id, {
+    room: bookingRoom(b),
+    sessionOpenedAt: new Date().toISOString(),
+    sessionOpenedBy: me.id,
+  });
+  toast(t("td.sessionOpened"), "ok");
+  renderTeacher();
+}
+
+// إشعار الطالب إن المدرس فتح الجلسة (من نفس الحجز، مش من جدول جديد)
+function sessionNotices(user) {
+  if (!user || user.role !== "student") return [];
+  return Data.getBookings(user.id)
+    .filter(
+      (b) =>
+        b.sessionOpenedAt &&
+        b.status !== "cancelled" &&
+        b.status !== "rejected" &&
+        Date.now() <= sessionEnd(b) + 30 * 60000,
+    )
+    .sort((a, b) => new Date(b.sessionOpenedAt) - new Date(a.sessionOpenedAt));
+}
+
+function sessionNoticeHTML(user) {
+  const list = sessionNotices(user);
+  if (!list.length) return "";
+  const b = list[0];
+  const tch = Data.getUser(b.teacherId);
+  return `<div class="banner" id="sessionNotice" style="background:var(--tint-blue);border-color:#cfe0ff;color:#123a7a">
+      ${icon("video")}
+      <div style="flex:1"><b>${t("js.openedTitle")}</b> ${esc(tch ? tch.name : "")} — ${esc(b.title || t("td.sessionTitle"))}
+      <div style="margin-top:2px;font-size:12.5px">${fmtDate(b.at)} • ${fmtTime(b.at)} • ${b.duration || 60} ${t("common.minutes")}</div></div>
+      ${bookingJoinHTML(b, true)}
+    </div>`;
+}
+
+function openNotices() {
+  const list = sessionNotices(Data.currentUser());
+  if (!list.length) return toast(t("shell.noNotifications"));
+  openModal(`<h3>${t("shell.notifications")}</h3>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
+      ${list
+        .map((b) => {
+          const tch = Data.getUser(b.teacherId);
+          return `<div class="list-row" style="margin:0">
+        <div class="avatar avatar--sm" style="background:var(--tint-blue);color:var(--blue)">${icon("video")}</div>
+        <div class="list-row__main"><b>${esc(b.title || t("td.sessionTitle"))}</b>
+        <span>${esc(tch ? tch.name : "")} • ${fmtDate(b.at)} • ${fmtTime(b.at)}</span></div>
+        <div class="list-row__side">${bookingJoinHTML(b, true)}</div>
+      </div>`;
+        })
+        .join("")}
+    </div>
+    <div class="modal__actions"><button class="btn btn--outline" onclick="closeModal()">${t("common.done")}</button></div>`);
 }
 
 function sessionGuestCard(bookingId) {
@@ -4678,11 +4809,136 @@ function renderTeacherProfile(id, attempt = 0) {
     selChip.scrollIntoView({ block: "nearest", inline: "center" });
 }
 
+// طلاب المدرس الحقيقيين: كل طالب مقبول عنده حجز معاه
+function teacherStudents(user) {
+  if (!user) return [];
+  const seen = {};
+  Data.getBookings()
+    .filter(
+      (b) =>
+        b.teacherId === user.id &&
+        b.status !== "cancelled" &&
+        b.status !== "rejected" &&
+        b.userId,
+    )
+    .forEach((b) => {
+      seen[b.userId] = (seen[b.userId] || 0) + 1;
+    });
+  return Data.getUsers()
+    .filter(
+      (u) =>
+        u.role === "student" &&
+        u.status !== "pending" &&
+        u.status !== "rejected" &&
+        seen[u.id],
+    )
+    .map((u) => ({ user: u, sessions: seen[u.id] }))
+    .sort((a, b) => String(a.user.name).localeCompare(String(b.user.name)));
+}
+
+function teacherStudentsCardHTML(list) {
+  return `<div class="card" id="teacherStudentsCard">
+    <div class="card__head"><span class="card__title">${t("td.myStudentsList")}</span><span class="badge badge--grey">${list.length}</span></div>
+    <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">${t("td.myStudentsHint")}</p>
+    <div class="table-wrap table-wrap--stack">
+      <table class="table table--stack">
+        <thead><tr><th>${t("f.student")}</th><th>${t("f.email")}</th><th>${t("td.studentSessions")}</th><th>${t("th.action")}</th></tr></thead>
+        <tbody>${
+          list.length
+            ? list
+                .map(
+                  (row) => `
+            <tr>
+              <td data-l="${t("f.student")}"><b>${esc(row.user.name)}</b></td>
+              <td data-l="${t("f.email")}" dir="ltr" style="text-align:start">${esc(row.user.email || "—")}</td>
+              <td data-l="${t("td.studentSessions")}">${row.sessions}</td>
+              <td data-l="${t("th.action")}"><div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn btn--teal btn--sm" onclick="scheduleWithStudent('${esc(row.user.id)}')">${icon("calendar")} ${t("td.bookSession")}</button>
+              </div></td>
+            </tr>`,
+                )
+                .join("")
+            : `<tr><td colspan="4"><div class="empty">${icon("users")} ${t("td.noStudentsYet")}</div></td></tr>`
+        }</tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+// حجز جلسة لطالب من قايمة المدرس — نفس حجز المنصة وغرفة الجيتسي
+let scheduleStudentId = null;
+
+function scheduleWithStudent(id) {
+  const me = Data.currentUser();
+  const u = Data.getUser(id);
+  if (!me || !u) return;
+  scheduleStudentId = id;
+  const soon = new Date(Date.now() + 10 * 60000);
+  soon.setMinutes(Math.ceil(soon.getMinutes() / 5) * 5);
+  const dateVal = dateKey(soon);
+  const timeVal =
+    String(soon.getHours()).padStart(2, "0") +
+    ":" +
+    String(soon.getMinutes()).padStart(2, "0");
+  const myCourses = Data.getCourses().filter((c) => c.teacherId === me.id);
+  openModal(`<h3>${t("td.scheduleTitle")} ${esc(u.name)}</h3>
+    <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px">${t("td.scheduleHint")}</p>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="field"><label for="scDate">${t("f.date")}</label><input class="input" type="date" id="scDate" value="${dateVal}"></div>
+      <div class="field"><label for="scTime">${t("f.time")}</label><input class="input" type="time" id="scTime" value="${timeVal}"></div>
+      ${
+        myCourses.length
+          ? `<div class="field"><label for="scCourse">${t("f.course")}</label><select class="input" id="scCourse">${myCourses.map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select></div>`
+          : ""
+      }
+    </div>
+    <div class="modal__actions">
+      <button class="btn btn--teal" onclick="doScheduleWithStudent()">${icon("check")} ${t("td.scheduleBtn")}</button>
+      <button class="btn btn--outline" onclick="closeModal()">${t("common.cancel")}</button>
+    </div>`);
+}
+
+function doScheduleWithStudent() {
+  const me = Data.currentUser();
+  if (!me || !scheduleStudentId) return;
+  const date = ($("#scDate") || {}).value || "";
+  const time = ($("#scTime") || {}).value || "";
+  if (!date || !time) return toast(t("td.scheduleBadTime"), "err");
+  const at = new Date(date + "T" + time);
+  if (isNaN(at.getTime())) return toast(t("td.scheduleBadTime"), "err");
+  if (at.getTime() < Date.now() - 60000)
+    return toast(t("td.schedulePast"), "err");
+  const clash = Data.getBookings().some(
+    (b) =>
+      b.teacherId === me.id &&
+      b.status !== "cancelled" &&
+      b.status !== "rejected" &&
+      Math.abs(new Date(b.at).getTime() - at.getTime()) < 60 * 60000,
+  );
+  if (clash) return toast(t("td.scheduleTaken"), "err");
+  const courseEl = $("#scCourse");
+  const courseId = courseEl ? courseEl.value : "";
+  const course = courseId ? Data.getCourse(courseId) : null;
+  Data.addBooking({
+    userId: scheduleStudentId,
+    teacherId: me.id,
+    courseId: courseId,
+    title: course ? course.title : t("td.sessionTitle"),
+    at: at.toISOString(),
+    duration: 60,
+    status: "upcoming",
+  });
+  scheduleStudentId = null;
+  closeModal();
+  toast(t("td.scheduleDone"), "ok");
+  renderTeacher();
+}
+
 function renderTeacher() {
   const user = Data.currentUser();
   if (!user) return;
   const myCourses = Data.getCourses().filter((c) => c.teacherId === user.id);
-  const students = Data.getUsers().filter((u) => u.role === "student");
+  const myStudents = teacherStudents(user);
   const bookings = Data.getBookings().filter((b) => b.teacherId === user.id);
   const revenue = myCourses.reduce((s, c) => s + c.price * c.students, 0);
 
@@ -4700,11 +4956,13 @@ function renderTeacher() {
 
   const content = `
   <div class="stat-grid">
-    ${statHTML("green", "users", t("nav.myStudents"), students.length + 24)}
+    ${statHTML("green", "users", t("nav.myStudents"), myStudents.length)}
     ${statHTML("blue", "book", t("nav.myCourses"), myCourses.length)}
     ${statHTML("purple", "calendar", t("td.statWeek"), week.length)}
     ${statHTML("orange", "cash", t("td.statEarnings"), money(revenue))}
   </div>
+
+  ${teacherStudentsCardHTML(myStudents)}
 
   <div class="dash-grid">
     <div class="card">
@@ -4726,7 +4984,7 @@ function renderTeacher() {
             </div>
             <div class="list-row__side" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
               ${stateLabel[b.status] || ""}
-              ${bookingJoinHTML(b, true)}
+              ${teacherSessionButtonsHTML(b)}
             </div>
           </div>`;
                 })
@@ -5503,7 +5761,9 @@ function doDeleteStudent(id) {
   Data.deleteUser(id);
   closeModal();
   toast(t("ad.delStudentDone"));
-  renderAdmin();
+  const me = Data.currentUser();
+  if (me && me.role === "teacher") renderTeacher();
+  else renderAdmin();
 }
 
 /* ============================================================
