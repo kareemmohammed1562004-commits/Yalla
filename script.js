@@ -210,8 +210,7 @@ const I18N = {
     "login.badCreds": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
     "login.noRecord":
       "تم تسجيل الدخول، بس سجل حسابك مش موجود. جرّب تاني بعد شويّة.",
-    "login.forgotBody":
-      "في هذه النسخة يتم تغيير كلمة المرور من لوحة الإدارة. أرسل بريدك إلى الدعم وسنعيد تعيينها لك.",
+    "login.forgotBody": "كلمة المرور بتتعيّن من رابط بيتبعت على إيميلك من Firebase. ابعت إيميلك للدعم وإحنا نبعتلك رابط تعيين كلمة المرور.",
     "login.forgotTitle": "استعادة كلمة المرور",
     "login.signupBody":
       "التسجيل الذاتي غير مفعّل في هذه النسخة. تواصل مع الإدارة لإنشاء حسابك، وبعد التفعيل يمكنك الدخول ببريدك وكلمة المرور.",
@@ -296,6 +295,10 @@ const I18N = {
     "pf.personalInfo": "المعلومات الشخصية",
     "pf.phone": "رقم الهاتف",
     "pf.pwHint": "٦ أحرف على الأقل",
+    "pf.pwFail": "مش قادرين نغيّر كلمة المرور",
+    "pf.pwOffline": "تغيير كلمة المرور محتاج اتصال Firebase Auth.",
+    "pf.pwSignIn": "سجّل دخولك تاني وبعدين غيّر كلمة المرور.",
+    "pf.pwStudent": "دخول الطالب برقم العملية، فمفيش كلمة مرور على الحساب.",
     "pf.pwUpdated": "تم تحديث كلمة المرور",
     "pf.saveChanges": "حفظ التغييرات",
     "pf.saved": "تم حفظ التغييرات",
@@ -465,6 +468,20 @@ const I18N = {
     "q.submit": "افتح الكورس",
     "q.fillAll": "اكتب الإيميل ورقم العملية",
     "q.badEmail": "الإيميل مش صحيح",
+    "js.title": "الجلسة",
+    "js.join": "ادخل الجلسة",
+    "js.notYet": "الجلسة لسه مفتحتش",
+    "js.opensAt": "الجلسة تفتح قبل الموعد بـ ١٥ دقيقة",
+    "js.ended": "الجلسة دي خلصت",
+    "js.notFound": "الحجز مش موجود",
+    "js.guestTitle": "ادخل جلستك",
+    "js.guestBody": "اكتب إيميلك ورقم العملية اللي حجزت بيه، وهتفتح لك الجلسة.",
+    "js.guestEnter": "افتح الجلسة",
+    "js.refLabel": "رقم العملية",
+    "js.with": "مع",
+    "js.teacherLink": "لينك المدرس (لو موجود)",
+    "js.note": "الجلسة بتشتغل من المتصفح على طول — مش محتاج تنزّل أي برنامج.",
+    "js.subtitle": "مكالمة فيديو من المتصفح، من غير تنزيل أي برنامج",
     "q.welcome": "أهلًا ",
     "q.refMissing": "الرقم ده مش موجود، اتأكد من الإدارة",
     "q.refEmail": "الرقم ده مش متسجل على الإيميل ده",
@@ -527,8 +544,13 @@ const I18N = {
     "tc.video": "فيديو التعريف",
     "tc.videoLink": "لينك فيديو (يوتيوب / فيميو)",
     "tc.videoFile": "أو ارفع فيديو صغير (٢ ميجا)",
+    "tc.videoDrive": "لينك جوجل درايف",
+    "tc.videoDriveHint": "الصق لينك المشاركة من درايف (file/d/…/view أو open?id=…)",
+    "tc.badDrive": "اللينك ده مش ملف على جوجل درايف",
     "tc.hours": "المواعيد المتاحة أسبوعيًا",
     "tc.hoursHint": "علّم الساعات اللي بتدرّس فيها، وهي اللي هتظهر للطالب.",
+    "tc.loginHint": "دخول المدرس بإيميله وكلمة مرور من Firebase Auth — مفيش كلمة مرور بتتخزن في التطبيق.",
+    "tc.loginManual": "الإعدادات مش متصلة بـ Firebase — اعمل حساب دخول المدرس من Firebase console",
     "tc.empty": "لسه مفيش مدرسين",
     "tc.saved": "تم حفظ المدرس",
     "tc.authCreated": "اتعمل حساب دخول للمدرس على نفس الإيميل",
@@ -538,6 +560,8 @@ const I18N = {
     "tc.authFail": "مش قادرين نعمل حساب الدخول",
     "tc.changePass": "تغيير كلمة المرور",
     "tc.passChanged": "كلمة مرور المدرس اتغيرت",
+    "tc.resetPass": "إعادة تعيين كلمة المرور",
+    "tc.resetSent": "بعتنا إيميل تعيين كلمة المرور على إيميل المدرس",
     "tc.passFail":
       "مش قادرين نغيّر كلمة المرور — الحساب مش موجود في Firebase Auth أو كلمة المرور القديمة اتغيرت",
     "tc.passSame": "كلمة المرور الجديدة زي القديمة",
@@ -761,8 +785,7 @@ const I18N = {
     "login.badCreds": "Wrong email or password",
     "login.noRecord":
       "Signed in, but your account record was not found. Try again in a moment.",
-    "login.forgotBody":
-      "In this version passwords are changed from the admin dashboard. Send your email to support and we will reset it for you.",
+    "login.forgotBody": "Passwords are set from a link Firebase sends to your email. Send your email to support and we will send you a reset link.",
     "login.forgotTitle": "Reset your password",
     "login.signupBody":
       "Self sign-up is not enabled in this version. Contact the admin to create your account, then sign in with your email and password.",
@@ -847,6 +870,10 @@ const I18N = {
     "pf.personalInfo": "Personal info",
     "pf.phone": "Phone number",
     "pf.pwHint": "At least 6 characters",
+    "pf.pwFail": "Could not change the password",
+    "pf.pwOffline": "Changing a password needs the Firebase Auth connection.",
+    "pf.pwSignIn": "Sign in again, then change the password.",
+    "pf.pwStudent": "Students sign in with a payment reference, so the account has no password.",
     "pf.pwUpdated": "Password updated",
     "pf.saveChanges": "Save changes",
     "pf.saved": "Changes saved",
@@ -1019,6 +1046,20 @@ const I18N = {
     "q.submit": "Open my course",
     "q.fillAll": "Enter your email and reference",
     "q.badEmail": "That email doesn't look right",
+    "js.title": "Session",
+    "js.join": "Join session",
+    "js.notYet": "Room not open yet",
+    "js.opensAt": "The room opens 15 minutes before the session",
+    "js.ended": "This session has ended",
+    "js.notFound": "Booking not found",
+    "js.guestTitle": "Join your session",
+    "js.guestBody": "Enter your email and the payment reference you booked with, and the room opens.",
+    "js.guestEnter": "Open the room",
+    "js.refLabel": "Payment reference",
+    "js.with": "with",
+    "js.teacherLink": "Teacher's link (if any)",
+    "js.note": "The room runs in your browser. Nothing to install.",
+    "js.subtitle": "A video call in your browser, nothing to install",
     "q.welcome": "Welcome ",
     "q.refMissing": "That reference isn't found, check with admin",
     "q.refEmail": "That reference isn't registered to this email",
@@ -1082,8 +1123,13 @@ const I18N = {
     "tc.video": "Intro video",
     "tc.videoLink": "Video link (YouTube / Vimeo)",
     "tc.videoFile": "Or upload a small video (2 MB)",
+    "tc.videoDrive": "Google Drive link",
+    "tc.videoDriveHint": "Paste the Drive share link (file/d/…/view or open?id=…)",
+    "tc.badDrive": "That link is not a Google Drive file",
     "tc.hours": "Weekly available hours",
     "tc.hoursHint": "Tick the hours you teach. These are what students see.",
+    "tc.loginHint": "Teacher sign-in uses the email and a password held in Firebase Auth. No password is stored in the app.",
+    "tc.loginManual": "Firebase is not connected — create the teacher's login in the Firebase console",
     "tc.empty": "No teachers yet",
     "tc.saved": "Teacher saved",
     "tc.authCreated": "Teacher sign-in account created",
@@ -1093,6 +1139,8 @@ const I18N = {
     "tc.authFail": "Could not create the sign-in account",
     "tc.changePass": "Change password",
     "tc.passChanged": "Teacher password changed",
+    "tc.resetPass": "Reset password",
+    "tc.resetSent": "We sent a password reset email to the teacher's address",
     "tc.passFail":
       "Could not change the password — the account is missing in Firebase Auth or the old password changed",
     "tc.passSame": "The new password is the same as the old one",
@@ -1471,17 +1519,25 @@ const Data = {
   },
   saveUser(user) {
     const db = this._load();
-    const i = db.users.findIndex((u) => u.id === user.id);
-    if (i > -1) db.users[i] = user;
-    else db.users.push(user);
+    // مفيش كلمة مرور بتتخزن في سجل المستخدم — Firebase Auth هو المكان الوحيد
+    const rec = Object.assign({}, user);
+    delete rec.password;
+    delete rec.pass;
+    const i = db.users.findIndex((u) => u.id === rec.id);
+    if (i > -1) db.users[i] = rec;
+    else db.users.push(rec);
     this._save();
-    return user;
+    return rec;
   },
   updateUser(id, patch) {
     const db = this._load();
     const u = db.users.find((x) => x.id === id);
     if (!u) return null;
-    Object.assign(u, patch);
+    // حتى لو حد نادى updateUser بكلمة مرور، مبتوصلش للسجل
+    const clean = Object.assign({}, patch);
+    delete clean.password;
+    delete clean.pass;
+    Object.assign(u, clean);
     this._save();
     return u;
   },
@@ -1848,11 +1904,51 @@ function cleanForFS(v) {
   if (v && typeof v === "object") {
     const out = {};
     Object.keys(v).forEach((k) => {
+      // كلمة المرور مش بتتكتب في Firestore أبدًا
+      if (k === "password" || k === "pass") return;
       if (v[k] !== undefined) out[k] = cleanForFS(v[k]);
     });
     return out;
   }
   return v;
+}
+
+// مسح أي كلمة مرور قديمة كانت متخزنة في سجلات المستخدمين (نسخ قديمة من التطبيق).
+// بيشيل الحقل من Firestore لو فيه جلسة مسجّلة، ودايمًا من النسخة المحلية.
+// بيرجّع عدد السجلات اللي كان فيها الحقل، ومش بيطبع أي قيمة.
+async function stripStoredPasswords() {
+  const db = Data._load();
+  const hits = (db.users || []).filter(
+    (u) => u && u.id && (u.password !== undefined || u.pass !== undefined),
+  );
+  if (!hits.length) return 0;
+  const fs = Sync._fs;
+  if (
+    fs &&
+    Sync._auth &&
+    Sync._auth.currentUser &&
+    typeof firebase !== "undefined" &&
+    firebase.firestore
+  ) {
+    const del = firebase.firestore.FieldValue.delete();
+    for (let i = 0; i < hits.length; i++) {
+      try {
+        await fs.collection("users").doc(hits[i].id).update({
+          password: del,
+          pass: del,
+        });
+      } catch (e) {
+        console.warn("strip password", hits[i].id, (e && e.code) || e);
+      }
+    }
+  }
+  hits.forEach((u) => {
+    delete u.password;
+    delete u.pass;
+  });
+  Data._saveLocal();
+  Sync._snapshotLast(Data._load());
+  return hits.length;
 }
 
 // بنستخدم try/catch عشان Data بيتنادى قبل ما Sync يتعرّف في بعض الحالات
@@ -1953,6 +2049,7 @@ const Sync = {
         this._apply(remote);
         this._snapshotLast(Data._load());
         this._listen();
+        stripStoredPasswords();
         return;
       }
     }
@@ -1960,6 +2057,7 @@ const Sync = {
     //await this._seed(local);
     this._snapshotLast(local);
     this._listen();
+    stripStoredPasswords();
   },
 
   async _seed(local) {
@@ -2198,7 +2296,6 @@ function seedData() {
       id: "u-admin",
       name: "محمد عبد الرحمن",
       email: "admin@yalla.com",
-      password: "123456",
       role: "admin",
       phone: "01000000000",
       city: "القاهرة",
@@ -2208,7 +2305,6 @@ function seedData() {
       id: "u-teacher",
       name: "محمد علي",
       email: "teacher@yalla.com",
-      password: "123456",
       role: "teacher",
       title: "مدرس اللغة الإنجليزية",
       phone: "01111111111",
@@ -2227,7 +2323,6 @@ function seedData() {
       id: "u-teacher2",
       name: "سارة أحمد",
       email: "sara@yalla.com",
-      password: "123456",
       role: "teacher",
       title: "مدرسة المحادثة والاستماع",
       phone: "01222222222",
@@ -2243,7 +2338,6 @@ function seedData() {
       id: "u-teacher3",
       name: "عمر محمود",
       email: "omar@yalla.com",
-      password: "123456",
       role: "teacher",
       title: "مدرس IELTS",
       phone: "01333333333",
@@ -2259,7 +2353,6 @@ function seedData() {
       id: "u-student",
       name: "أحمد محمد",
       email: "student@yalla.com",
-      password: "123456",
       role: "student",
       phone: "01012345678",
       city: "القاهرة",
@@ -2272,7 +2365,6 @@ function seedData() {
       id: "u-s1",
       name: "منى سيد",
       email: "mona@yalla.com",
-      password: "123456",
       role: "student",
       phone: "01098765432",
       city: "المنصورة",
@@ -2285,7 +2377,6 @@ function seedData() {
       id: "u-s2",
       name: "خالد إبراهيم",
       email: "khaled@yalla.com",
-      password: "123456",
       role: "student",
       phone: "01155556666",
       city: "طنطا",
@@ -2298,7 +2389,6 @@ function seedData() {
       id: "u-s3",
       name: "ياسمين حسن",
       email: "yasmin@yalla.com",
-      password: "123456",
       role: "student",
       phone: "01277778888",
       city: "القاهرة",
@@ -2311,7 +2401,6 @@ function seedData() {
       id: "u-s4",
       name: "مصطفى كامل",
       email: "mostafa@yalla.com",
-      password: "123456",
       role: "student",
       phone: "01566667777",
       city: "أسيوط",
@@ -2324,7 +2413,6 @@ function seedData() {
       id: "u-s5",
       name: "نورهان علي",
       email: "nourhan@yalla.com",
-      password: "123456",
       role: "student",
       phone: "01033334444",
       city: "الإسكندرية",
@@ -2658,6 +2746,12 @@ function router() {
         showScreen("course");
       }
       return;
+    case "session": {
+      // جلسة أونلاين على Jitsi — الغرفة بتتبني من رقم الحجز نفسه
+      renderSession(p[1] || "");
+      showScreen("booking");
+      return;
+    }
     case "booking": {
       // الحجز بالوقت للطالب اللي داخل بحسابه
       if (!Data.currentUser()) {
@@ -3404,6 +3498,10 @@ async function waitForAccount(email) {
   return false;
 }
 
+// كلمة مرور تجريبية لحسابات العرض (demo) في الوضع المحلي بس.
+// مش بتتخزن في أي سجل ومش بتتبعت للسيرفر — الحسابات الحقيقية بتدخل من Firebase Auth.
+const DEMO_PASS = "123456";
+
 $("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = $("#loginEmail").value.trim();
@@ -3429,7 +3527,8 @@ $("#loginForm").addEventListener("submit", async (e) => {
     toast(Sync.enabled ? t("login.noRecord") : t("login.badCreds"), "err");
     return;
   }
-  if (!Sync.enabled && user.password !== pass) {
+  // من غير Firebase: حسابات العرض بس هي اللي بتدخل، ومفيش كلمة مرور متخزنة في أي سجل
+  if (!Sync.enabled && !(isDemo(user) && pass === DEMO_PASS)) {
     toast(t("login.badCreds"), "err");
     return;
   }
@@ -3754,11 +3853,7 @@ function renderStudent() {
         }</b>
         <span>${icon("clock")} ${fmtTime(b.at)} • ${b.duration} ${t("common.minutes")}</span>
       </div>
-      ${
-        b.meetLink
-          ? `<a class="btn btn--teal btn--sm" href="${esc(b.meetLink)}" target="_blank" rel="noopener">${icon("video")} ${t("common.joinLesson")}</a>`
-          : `<button class="btn btn--sm" disabled title="${t("common.linkNotAddedHint")}">${t("common.linkNotAdded")}</button>`
-      }
+      ${bookingJoinHTML(b, true)}
     </div>`;
         })
         .join("")
@@ -3855,11 +3950,233 @@ function renderStudent() {
    ============================================================ */
 
 // عرض الفيديو: ملف مرفوع، يوتيوب، فيميو، أو رابط خارجي
+/* ============================================================
+   جلسات أونلاين — Jitsi Meet (iframe، من غير API key ولا حساب)
+   ============================================================ */
+const SESSION_LEAD_MS = 15 * 60 * 1000;
+
+// لينك درايف: بنطلع منه الـ id ونحوّله لصيغة معاينة تشتغل في iframe
+function driveId(url) {
+  const s = String(url || "");
+  const m =
+    s.match(/drive\.google\.com\/file\/d\/([\w-]{10,})/) ||
+    s.match(/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([\w-]{10,})/) ||
+    s.match(/docs\.google\.com\/file\/d\/([\w-]{10,})/);
+  return m ? m[1] : "";
+}
+function drivePreview(url) {
+  const id = driveId(url);
+  return id ? "https://drive.google.com/file/d/" + id + "/preview" : "";
+}
+
+// اسم الغرفة بيتبني من رقم الحجز — الطرفين بيوصلوا لنفس الغرفة من غير أي لينك
+function bookingRoom(b) {
+  if (!b) return "";
+  if (b.room) return b.room;
+  const raw = String(b.id || "").toLowerCase();
+  const id = raw.replace(/[^a-z0-9]/g, "");
+  let h = 5381;
+  for (let i = 0; i < raw.length; i++)
+    h = ((h << 5) + h + raw.charCodeAt(i)) >>> 0;
+  return "yalla-" + id + "-" + h.toString(36);
+}
+function ensureRoom(b) {
+  if (!b || !b.id) return "";
+  const room = bookingRoom(b);
+  if (!b.room) Data.updateBooking(b.id, { room: room });
+  return room;
+}
+function sessionStart(b) {
+  return new Date(b && b.at ? b.at : 0).getTime();
+}
+function sessionEnd(b) {
+  return sessionStart(b) + (Number(b && b.duration) || 60) * 60000;
+}
+// الجلسة بتفتح قبل الموعد بـ ١٥ دقيقة وتقفل بعد آخرها
+function sessionOpen(b) {
+  if (!b) return false;
+  const now = Date.now();
+  return now >= sessionStart(b) - SESSION_LEAD_MS && now <= sessionEnd(b);
+}
+function sessionHint(b) {
+  if (!b) return "";
+  return Date.now() > sessionEnd(b) ? t("js.ended") : t("js.opensAt");
+}
+function sessionEmbedURL(b, name) {
+  const room = ensureRoom(b);
+  const params =
+    "config.startWithAudioMuted=true" +
+    "&config.prejoinPageEnabled=true" +
+    "&userInfo.displayName=" +
+    encodeURIComponent(JSON.stringify(name || ""));
+  return "https://meet.jit.si/" + encodeURIComponent(room) + "#" + params;
+}
+// زرار الجلسة: الغرفة أولًا، ولينك المدرس كخطة بديلة
+function bookingJoinHTML(b, small) {
+  if (!b) return "";
+  const cls = small ? "btn btn--teal btn--sm" : "btn btn--teal";
+  if (sessionOpen(b))
+    return `<a class="${cls}" href="#/session/${esc(b.id)}">${icon("video")} ${t("js.join")}</a>`;
+  if (b.meetLink)
+    return `<a class="${cls}" href="${esc(b.meetLink)}" target="_blank" rel="noopener">${icon("video")} ${t("common.joinLesson")}</a>`;
+  return `<button class="btn btn--outline btn--sm" disabled title="${esc(sessionHint(b))}">${icon("video")} ${t("js.notYet")}</button>`;
+}
+
+function sessionGuestCard(bookingId) {
+  return `<div class="card" style="max-width:460px;margin:0 auto">
+    <div class="card__head"><span class="card__title">${t("js.guestTitle")}</span></div>
+    <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px">${t("js.guestBody")}</p>
+    <div class="field">
+      <label for="sgEmail">${t("buy.email")}</label>
+      <input class="input" id="sgEmail" type="email" dir="ltr" style="text-align:left" placeholder="example@email.com">
+    </div>
+    <div class="field">
+      <label for="sgRef">${t("js.refLabel")}</label>
+      <input class="input" id="sgRef" dir="ltr" style="text-align:left">
+    </div>
+    <button class="btn btn--blue btn--block" onclick="sessionGuestLogin('${esc(bookingId)}')">${t("js.guestEnter")}</button>
+    <p class="exam__hint" style="margin-top:12px"><a href="#/code" style="color:var(--blue);font-weight:700">${t("nav.haveCode")}</a></p>
+  </div>`;
+}
+
+// الزائر اللي حجز من غير حساب: بيدخل بإيميله ورقم العملية زي صفحة الكود
+async function sessionGuestLogin(bookingId) {
+  const email = ($("#sgEmail").value || "").trim();
+  const ref = ($("#sgRef").value || "").trim();
+  if (!email || !ref) {
+    toast(t("q.fillAll"), "err");
+    return;
+  }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    toast(t("q.badEmail"), "err");
+    return;
+  }
+  let me = null;
+  if (Sync.enabled && Sync._fs) {
+    try {
+      const snap = await Sync._fs.doc("refs/" + Data.normRef(ref)).get();
+      if (snap.exists) {
+        const d = snap.data() || {};
+        const mail = String(d.email || "").toLowerCase();
+        if (mail && mail !== email.toLowerCase()) {
+          toast(t("q.refEmail"), "err");
+          return;
+        }
+        me = {
+          id: "ref-" + Data.normRef(ref),
+          name: d.name || email.split("@")[0],
+          email: email,
+          role: "student",
+          status: "active",
+          demo: false,
+          phone: "",
+          city: "",
+          grade: "",
+          courses: d.courseId ? [d.courseId] : [],
+          progress: {},
+        };
+      }
+    } catch (e) {
+      console.warn("refs", e);
+    }
+  }
+  if (!me) {
+    const loc = Data.useReference(email, ref);
+    if (!loc.ok) {
+      const key =
+        {
+          missing: "q.refMissing",
+          email: "q.refEmail",
+          pending: "q.refPending",
+          rejected: "q.refRejected",
+        }[loc.reason] || "q.refMissing";
+      toast(t(key), "err");
+      return;
+    }
+    me = loc.user;
+  }
+  const db = Data._load();
+  db.users = (db.users || []).filter((x) => x.id !== me.id).concat([me]);
+  Data._saveLocal();
+  Data.setSession(me, true);
+  toast(t("q.welcome") + me.name, "ok");
+  renderSession(bookingId);
+  showScreen("booking");
+}
+
+function renderSession(bookingId) {
+  const el = $("#app-booking");
+  if (!el) return;
+  const user = Data.currentUser();
+  const b = Data.getBookings().find((x) => x.id === bookingId) || null;
+  if (!b) {
+    el.innerHTML = guestShell(
+      t("js.title"),
+      "",
+      `<div class="empty">${icon("alert")} ${t("js.notFound")}</div>`,
+    );
+    return;
+  }
+  const owner = b.userId ? Data.getUser(b.userId) : null;
+  const mail = String((user && user.email) || "").toLowerCase();
+  const ownerMail = String((owner && owner.email) || "").toLowerCase();
+  const allowed =
+    !!user &&
+    (user.role === "admin" ||
+      user.id === b.teacherId ||
+      user.id === b.userId ||
+      (!!mail && mail === ownerMail));
+  if (!allowed) {
+    el.innerHTML = guestShell(
+      t("js.title"),
+      t("js.subtitle"),
+      sessionGuestCard(b.id),
+    );
+    return;
+  }
+  const tch = Data.getUser(b.teacherId);
+  const who = (user && user.name) || (owner && owner.name) || "";
+  const head = `<div class="card" style="margin-bottom:14px">
+    <div class="card__head">
+      <span class="card__title">${esc(b.title || t("js.title"))}</span>
+      <span class="badge badge--blue">${fmtDate(b.at)} • ${fmtTime(b.at)}</span>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)">
+      <span>${t("js.with")} <b>${esc(tch ? tch.name : "")}</b></span>
+    </div>
+    ${
+      b.meetLink
+        ? `<div style="margin-top:10px"><a class="btn btn--outline btn--sm" href="${esc(b.meetLink)}" target="_blank" rel="noopener">${icon("video")} ${t("js.teacherLink")}</a></div>`
+        : ""
+    }
+  </div>`;
+  const body = sessionOpen(b)
+    ? `<iframe src="${esc(sessionEmbedURL(b, who))}"
+        allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
+        allowfullscreen
+        style="width:100%;height:min(72vh,720px);min-height:420px;border:0;border-radius:16px;background:#0b1220"></iframe>
+      <p style="font-size:11.5px;color:var(--muted);margin-top:10px">${t("js.note")}</p>`
+    : `<div class="card"><div class="empty">${icon("clock")} ${esc(sessionHint(b))}</div></div>`;
+  el.innerHTML = shell(
+    user.role,
+    user,
+    "home",
+    t("js.title"),
+    t("js.subtitle"),
+    `<div style="max-width:1040px;margin:0 auto">${head}${body}</div>`,
+  );
+}
+
 function videoEmbedHTML(v) {
   const url = (v && v.url) || "";
   if (!url) return "";
   if (v.kind === "file" || /\.(mp4|webm|ogg)(\?|$)/i.test(url)) {
     return `<div class="tp-video"><video src="${esc(url)}" controls playsinline preload="metadata"></video></div>`;
+  }
+  const drv = driveId(url);
+  if (v.kind === "drive" || drv) {
+    if (drv)
+      return `<div class="tp-video"><iframe src="https://drive.google.com/file/d/${drv}/preview" allow="autoplay; fullscreen" allowfullscreen title="${t("t.introTitle")}"></iframe></div>`;
   }
   const yt = url.match(
     /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{6,})/,
@@ -3885,8 +4202,13 @@ function videoCardHTML(user) {
              value="${esc(v.kind === "link" ? v.url || "" : "")}">
     </div>
     <div class="field field--full">
+      <label for="vidDrive">${t("tc.videoDrive")}</label>
+      <input class="input" id="vidDrive" dir="ltr" style="text-align:left" placeholder="https://drive.google.com/file/d/…/view" value="${esc(v.kind === "drive" ? v.url || "" : "")}">
+      <p style="font-size:11.5px;color:var(--muted);margin-top:6px">${t("tc.videoDriveHint")}</p>
+    </div>
+    <div class="field field--full">
       <label for="vidFile">${t("t.videoFileLabel")}</label>
-      <input class="input" type="file" id="vidFile" accept="video/mp4,video/webm" onchange="onTeacherVideoFile(event)">
+      <input class="input" type="file" id="vidFile" accept="video/*" onchange="onTeacherVideoFile(event)">
     </div>
     <div class="field--full" style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn--teal btn--sm" onclick="saveTeacherVideo()">${icon("check")} ${t("t.saveLink")}</button>
@@ -3907,9 +4229,25 @@ function videoCardHTML(user) {
 function saveTeacherVideo() {
   const user = Data.currentUser();
   const url = ($("#vidLink").value || "").trim();
-  if (!url) return toast(t("t.needLink"), "err");
+  const drv = ($("#vidDrive").value || "").trim();
+  if (!url && !drv) return toast(t("t.needLink"), "err");
+  if (drv) {
+    const id = driveId(drv);
+    if (!id) return toast(t("tc.badDrive"), "err");
+    Data.updateTeacher(user.id, {
+      video: { kind: "drive", url: drivePreview(drv) },
+    });
+    toast(t("t.linkSaved"));
+    renderTeacher();
+    return;
+  }
   if (!/^https?:\/\//i.test(url)) return toast(t("t.linkHttp"), "err");
-  Data.updateTeacher(user.id, { video: { kind: "link", url } });
+  const did = driveId(url);
+  Data.updateTeacher(user.id, {
+    video: did
+      ? { kind: "drive", url: drivePreview(url) }
+      : { kind: "link", url: url },
+  });
   toast(t("t.linkSaved"));
   renderTeacher();
 }
@@ -4261,7 +4599,6 @@ function renderTeacherProfile(id, attempt = 0) {
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn--teal" style="flex:1" onclick="document.getElementById('slotsSec').scrollIntoView({behavior:'smooth',block:'start'})">${icon("calendar")} ${t("sl.pickTitle")}</button>
-          ${isOwner ? `<a class="btn btn--outline" href="#/teacher">${icon("settings")} ${t("tp.editPage")}</a>` : ""}
         </div>
       </div>
 
@@ -4369,7 +4706,7 @@ function renderTeacher() {
             </div>
             <div class="list-row__side" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
               ${stateLabel[b.status] || ""}
-              ${b.meetLink ? `<a class="btn btn--soft btn--sm" href="${esc(b.meetLink)}" target="_blank" rel="noopener">${icon("video")} ${t("common.joinLesson")}</a>` : ""}
+              ${bookingJoinHTML(b, true)}
             </div>
           </div>`;
                 })
@@ -4671,11 +5008,14 @@ function renderAdmin() {
         <div class="field"><label for="tName">${t("tc.name")}</label><input class="input" id="tName" value="${esc(editT ? editT.name : "")}"></div>
         <div class="field"><label for="tSpec">${t("tc.specialty")}</label><input class="input" id="tSpec" value="${esc(editT ? editT.title || "" : "")}"></div>
         <div class="field"><label for="tEmail">${t("tc.email")}</label><input class="input" id="tEmail" type="email" dir="ltr" style="text-align:left" value="${esc(editT ? editT.email || "" : "")}"></div>
-        <div class="field"><label for="tPass">${t("tc.password")}</label><input class="input" id="tPass" type="text" dir="ltr" style="text-align:left" placeholder="${editT ? t("tc.passwordKeep") : ""}" value="${editT ? esc(editT.password || "") : ""}">${editT ? `<button class="btn btn--soft btn--sm" style="margin-top:8px" onclick="changeTeacherPassword()">${icon("lock")} ${t("tc.changePass")}</button>` : ""}</div>
-        <div class="field field--full"><p style="font-size:11.5px;color:var(--muted)">${t("tc.passwordHint")}</p></div>
+        <div class="field field--full">
+          <p style="font-size:11.5px;color:var(--muted)">${t("tc.loginHint")}</p>
+          ${editT ? `<button class="btn btn--soft btn--sm" style="margin-top:8px" onclick="resetTeacherPassword()">${icon("lock")} ${t("tc.resetPass")}</button>` : ""}
+        </div>
         <div class="field"><label for="tPrice">${t("tc.price")}</label><input class="input" id="tPrice" type="number" min="0" value="${editT ? editT.price || "" : 200}"></div>
         <div class="field"><label for="tVidLink">${t("tc.videoLink")}</label><input class="input" id="tVidLink" dir="ltr" style="text-align:left" placeholder="https://www.youtube.com/watch?v=..." value="${esc(editT && editT.video && editT.video.kind === "link" ? editT.video.url : "")}"></div>
-        <div class="field"><label for="tVidFile">${t("tc.videoFile")}</label><input class="input" type="file" id="tVidFile" accept="video/mp4,video/webm" onchange="onAdminTeacherVideo(event)"></div>
+        <div class="field"><label for="tVidDrive">${t("tc.videoDrive")}</label><input class="input" id="tVidDrive" dir="ltr" style="text-align:left" placeholder="https://drive.google.com/file/d/…/view" value="${esc(editT && editT.video && editT.video.kind === "drive" ? editT.video.url : "")}"><p style="font-size:11.5px;color:var(--muted);margin-top:6px">${t("tc.videoDriveHint")}</p></div>
+        <div class="field"><label for="tVidFile">${t("tc.videoFile")}</label><input class="input" type="file" id="tVidFile" accept="video/*" onchange="onAdminTeacherVideo(event)"></div>
       </div>
       <div style="margin-top:16px">
         <b style="font-size:13px">${t("tc.hours")}</b>
@@ -4871,58 +5211,62 @@ async function createTeacherAccount(email, pass) {
   }
 }
 
-async function setTeacherPassword(email, oldPass, newPass) {
-  try {
-    const auth = teacherAuth();
-    await auth.signInWithEmailAndPassword(email, oldPass);
-    await auth.currentUser.updatePassword(newPass);
-    await auth.signOut();
-    return { ok: true, code: "", created: false };
-  } catch (err) {
-    const code = (err && err.code) || "";
-    // مفيش حساب في Auth لسه؟ بنعمله بالكلمة الجديدة
-    if (code === "auth/user-not-found" || code === "auth/invalid-credential") {
-      const r = await createTeacherAccount(email, newPass);
-      return { ok: r.ok, code: r.code, created: r.ok };
-    }
-    return { ok: false, code: code, created: false };
+function randomPass() {
+  const bytes = new Uint8Array(18);
+  if (window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++)
+      bytes[i] = Math.floor(Math.random() * 256);
   }
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
-async function changeTeacherPassword() {
+// حساب دخول المدرس بيتعمل في Firebase Auth لوحده:
+// - لو الحساب موجود: بنبعت إيميل تعيين كلمة المرور.
+// - لو مش موجود: بنعمله بكلمة مرور مؤقتة بتتولد هنا وبتتبعت لـ Auth بس،
+//   مش بتتخزن في أي سجل ومش بتتعرض في الواجهة، وبعدها بنبعت إيميل التعيين.
+async function ensureTeacherLogin(email) {
+  if (!teacherAuthReady())
+    return { ok: false, code: "auth/unavailable", created: false };
+  const auth = teacherAuth();
+  let created = false;
+  try {
+    await auth.sendPasswordResetEmail(email);
+  } catch (err) {
+    const code = (err && err.code) || "";
+    if (code !== "auth/user-not-found")
+      return { ok: false, code: code, created: false };
+    const r = await createTeacherAccount(email, randomPass());
+    if (!r.ok && r.code !== "auth/email-already-in-use")
+      return { ok: false, code: r.code, created: false };
+    created = r.ok;
+    try {
+      await auth.sendPasswordResetEmail(email);
+    } catch (err2) {
+      return { ok: false, code: (err2 && err2.code) || "", created: created };
+    }
+  }
+  return { ok: true, code: "", created: created };
+}
+
+async function resetTeacherPassword() {
   const cur = teacherEditId ? Data.getUser(teacherEditId) : null;
-  if (!cur) {
-    toast(t("tc.needPassword"), "err");
-    return;
-  }
   const email = ($("#tEmail").value || "").trim();
-  const pass = ($("#tPass").value || "").trim();
-  const oldPass = String(cur.password || "");
-  if (!email || !pass) {
-    toast(t("tc.needPassword"), "err");
+  if (!cur || !email) {
+    toast(t("tc.needEmail"), "err");
     return;
   }
-  if (!oldPass || oldPass === pass) {
-    toast(t("tc.passSame"), "err");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    toast(t("cd.badEmail"), "err");
     return;
   }
-  if (!teacherAuthReady()) {
-    toast(t("tc.authFail"), "err");
-    return;
-  }
-  const r = await setTeacherPassword(email, oldPass, pass);
-  if (r.ok) {
-    Data.updateUser(cur.id, { password: pass });
-    toast(r.created ? t("tc.authCreated") : t("tc.passChanged"), "ok");
-  } else if (
-    r.code === "auth/wrong-password" ||
-    r.code === "auth/invalid-credential" ||
-    r.code === "auth/user-not-found"
-  ) {
-    toast(t("tc.passFail"), "err");
-  } else {
-    toast(t("tc.authFail") + " (" + (r.code || "?") + ")", "err");
-  }
+  const r = await ensureTeacherLogin(email);
+  if (r.ok) toast(r.created ? t("tc.authCreated") : t("tc.resetSent"), "ok");
+  else if (r.code === "auth/unavailable") toast(t("tc.loginManual"), "err");
+  else toast(t("tc.authFail") + " (" + (r.code || "?") + ")", "err");
 }
 
 async function saveTeacherAdmin() {
@@ -4930,8 +5274,8 @@ async function saveTeacherAdmin() {
   const title = ($("#tSpec").value || "").trim();
   const price = Number(($("#tPrice").value || "").trim());
   const link = ($("#tVidLink").value || "").trim();
+  const driveRaw = ($("#tVidDrive").value || "").trim();
   const email = ($("#tEmail").value || "").trim();
-  const pass = ($("#tPass").value || "").trim();
   if (!name) {
     toast(t("tc.needName"), "err");
     return;
@@ -4948,10 +5292,6 @@ async function saveTeacherAdmin() {
     toast(t("cd.badEmail"), "err");
     return;
   }
-  if (!pass) {
-    toast(t("tc.needPassword"), "err");
-    return;
-  }
   const clash = Data.getUserByEmail(email);
   if (clash && clash.id !== teacherEditId) {
     toast(t("tc.emailTaken"), "err");
@@ -4966,11 +5306,21 @@ async function saveTeacherAdmin() {
 
   const cur = teacherEditId ? Data.getUser(teacherEditId) : null;
   let video = cur ? cur.video || null : null;
+  const driveUrl = drivePreview(driveRaw || link);
   if (adminVideoPending) video = adminVideoPending;
-  else if (link) video = { kind: "link", url: link };
+  else if (driveRaw) {
+    if (!driveUrl) {
+      toast(t("tc.badDrive"), "err");
+      return;
+    }
+    video = { kind: "drive", url: driveUrl };
+  } else if (link) {
+    video = driveUrl
+      ? { kind: "drive", url: driveUrl }
+      : { kind: "link", url: link };
+  }
 
   const isNew = !cur;
-  const oldPass = cur ? String(cur.password || "") : "";
   Data.saveUser({
     id: cur ? cur.id : uid("u"),
     role: "teacher",
@@ -4979,7 +5329,6 @@ async function saveTeacherAdmin() {
     price: price,
     bio: cur ? cur.bio || "" : "",
     email: email,
-    password: pass,
     availability: availability,
     video: video,
     rating: cur ? cur.rating || 5 : 5,
@@ -4990,21 +5339,13 @@ async function saveTeacherAdmin() {
   teacherEditId = null;
   adminVideoPending = null;
   renderAdmin();
-  // حساب الدخول: بنعمله للمدرس الجديد، ولو كلمة المرور اتغيرت بنحدّثها
-  if (!teacherAuthReady()) return;
-  if (isNew) {
-    const r = await createTeacherAccount(email, pass);
-    if (r.ok) toast(t("tc.authCreated"), "ok");
-    else if (r.code === "auth/email-already-in-use")
-      toast(t("tc.authExists"), "err");
-    else if (r.code === "auth/weak-password")
-      toast(t("tc.authWeak"), "err");
-    else toast(t("tc.authFail") + " (" + (r.code || "?") + ")", "err");
-  } else if (oldPass && pass && pass !== oldPass) {
-    const r2 = await setTeacherPassword(email, oldPass, pass);
-    if (r2.ok) toast(r2.created ? t("tc.authCreated") : t("tc.passChanged"), "ok");
-    else toast(t("tc.passFail"), "err");
-  }
+  // حساب الدخول: للمدرس الجديد بنعمله في Firebase Auth ونبعتله إيميل يعيّن كلمة المرور.
+  // مفيش كلمة مرور بتتخزن في سجلات المدرسين ولا بتتقارن هنا.
+  if (!isNew) return;
+  const r = await ensureTeacherLogin(email);
+  if (r.ok) toast(r.created ? t("tc.authCreated") : t("tc.resetSent"), "ok");
+  else if (r.code === "auth/unavailable") toast(t("tc.loginManual"), "err");
+  else toast(t("tc.authFail") + " (" + (r.code || "?") + ")", "err");
 }
 
 function saveManualPayment() {
@@ -5157,11 +5498,7 @@ function renderCourse(id) {
   const mySession = Data.getBookings(user.id)
     .filter((b) => b.courseId === c.id && b.status === "upcoming")
     .sort((a, b) => new Date(a.at) - new Date(b.at))[0];
-  const joinBtn = mySession
-    ? mySession.meetLink
-      ? `<a class="btn btn--teal" href="${esc(mySession.meetLink)}" target="_blank" rel="noopener">${icon("video")} ${t("common.joinLesson")}</a>`
-      : `<button class="btn btn--outline" disabled title="${t("common.linkNotAddedHint")}">${icon("video")} ${t("common.linkNotAdded")}</button>`
-    : "";
+  const joinBtn = mySession ? bookingJoinHTML(mySession, false) : "";
 
   const content = `
   <div class="course-head">
@@ -5938,6 +6275,12 @@ function payDone(target, m, req, signedIn) {
 function renderProfile() {
   const user = Data.currentUser();
   if (!user) return;
+  // كلمة المرور بتتغير من Firebase Auth بس، والطالب بيدخل برقم العملية
+  const canChangePw =
+    Sync.enabled &&
+    user.role !== "student" &&
+    typeof firebase !== "undefined" &&
+    typeof firebase.auth === "function";
 
   const content = `
   <div class="profile-layout">
@@ -5986,7 +6329,8 @@ function renderProfile() {
 
     <div class="card" style="grid-column:1/-1" id="securityCard">
       <div class="card__head"><span class="card__title">${t("pf.security")}</span></div>
-      <div class="form-grid">
+      ${canChangePw
+        ? `<div class="form-grid">
         <div class="field">
           <label for="pwOld">${t("pf.currentPw")}</label>
           <input class="input" id="pwOld" type="password" placeholder="••••••">
@@ -5996,7 +6340,8 @@ function renderProfile() {
           <input class="input" id="pwNew" type="password" placeholder="${t("pf.pwHint")}">
         </div>
       </div>
-      <button class="btn btn--soft" onclick="changePassword()">${t("pf.updatePw")}</button>
+      <button class="btn btn--soft" onclick="changePassword()">${t("pf.updatePw")}</button>`
+        : `<p style="font-size:12.5px;color:var(--muted)">${user.role === "student" ? t("pf.pwStudent") : t("pf.pwOffline")}</p>`}
 
       <div style="margin-top:18px">
         <div class="sec-row">
@@ -6068,23 +6413,41 @@ function saveProfile() {
   renderProfile();
 }
 
-function changePassword() {
+async function changePassword() {
   const user = Data.currentUser();
   if (!user) return;
   const oldPw = $("#pwOld").value;
   const newPw = $("#pwNew").value;
-  if (user.password !== oldPw) {
-    toast(t("pf.wrongPw"), "err");
-    return;
-  }
-  if (newPw.length < 6) {
+  if (!newPw || newPw.length < 6) {
     toast(t("pf.shortPw"), "err");
     return;
   }
-  Data.updateUser(user.id, { password: newPw });
-  toast(t("pf.pwUpdated"), "ok");
-  $("#pwOld").value = "";
-  $("#pwNew").value = "";
+  if (!Sync.enabled || typeof firebase === "undefined" || !firebase.auth) {
+    toast(t("pf.pwOffline"), "err");
+    return;
+  }
+  const auth = firebase.auth();
+  if (!auth.currentUser) {
+    toast(t("pf.pwSignIn"), "err");
+    return;
+  }
+  try {
+    // بنتحقق بكلمة المرور الحالية عند Firebase، وبعدها بنغيّرها هناك
+    const cred = firebase.auth.EmailAuthProvider.credential(user.email, oldPw);
+    await auth.currentUser.reauthenticateWithCredential(cred);
+    await auth.currentUser.updatePassword(newPw);
+    toast(t("pf.pwUpdated"), "ok");
+    $("#pwOld").value = "";
+    $("#pwNew").value = "";
+  } catch (err) {
+    const code = (err && err.code) || "";
+    if (code === "auth/wrong-password" || code === "auth/invalid-credential")
+      toast(t("pf.wrongPw"), "err");
+    else if (code === "auth/weak-password") toast(t("pf.shortPw"), "err");
+    else if (code === "auth/requires-recent-login")
+      toast(t("pf.pwSignIn"), "err");
+    else toast(t("pf.pwFail") + " (" + (code || "?") + ")", "err");
+  }
 }
 
 /* ============================================================
@@ -6112,6 +6475,8 @@ function changePassword() {
 
   // المزامنة مع Firebase (لو الإعدادات مليانة). من غير إعدادات: مفيش أي طلب شبكة.
   Sync.start();
+  // نمسح أي كلمة مرور قديمة كانت متخزنة في سجلات المستخدمين
+  stripStoredPasswords();
 
   // PWA: تسجيل الـ service worker (يشتغل فقط على http/https، مش file://)
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
