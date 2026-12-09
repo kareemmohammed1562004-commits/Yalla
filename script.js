@@ -5168,6 +5168,7 @@ function monthlyRevenue(approved) {
 function renderAdmin() {
   const user = Data.currentUser();
   if (!user) return;
+  const allStudents = Data.getUsers().filter((u) => u.role === "student");
   const students = Data.getUsers().filter(
     (u) =>
       u.role === "student" && u.status !== "pending" && u.status !== "rejected",
@@ -5381,12 +5382,12 @@ function renderAdmin() {
   </div>
 
   <div class="card" id="studentsCard">
-    <div class="card__head"><span class="card__title">${t("ad.studentsList")}</span><span class="badge badge--grey">${students.length}</span></div>
+    <div class="card__head"><span class="card__title">${t("ad.studentsList")}</span><span class="badge badge--grey">${allStudents.length}</span></div>
     <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">${t("ad.studentsHint")}</p>
     <div class="table-wrap table-wrap--stack">
       <table class="table table--stack">
         <thead><tr><th>${t("f.student")}</th><th>${t("f.email")}</th><th>${t("th.action")}</th></tr></thead>
-        <tbody>${students.length ? students.map((u) => `
+        <tbody>${allStudents.length ? allStudents.map((u) => `
           <tr>
             <td data-l="${t("f.student")}"><b>${esc(u.name)}</b></td>
             <td data-l="${t("f.email")}" dir="ltr" style="text-align:start">${esc(u.email || "—")}</td>
