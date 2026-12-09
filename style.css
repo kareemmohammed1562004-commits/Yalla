@@ -3475,3 +3475,4 @@ select.input {
 #screen-payment.active .topbar__actions .icon-btn{display:none}
 #screen-payment .exam{max-width:1080px}
 #screen-payment .pay-layout>*{min-width:0}
+#app-payment:has(>.exam){display:block}
