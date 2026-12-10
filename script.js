@@ -3230,6 +3230,14 @@ function initials(name) {
     .join("");
 }
 
+// عدد الطلاب المسجلين: نفس الحساب في الرئيسية وفي لوحة الإدارة، عشان الرقمين ما يختلفوش
+function registeredStudents() {
+  return Data.getUsers().filter(
+    (u) =>
+      u.role === "student" && u.status !== "pending" && u.status !== "rejected",
+  );
+}
+
 function renderHome() {
   const courses = publicCourses();
   const _hc = $("#homeCourses");
@@ -3254,7 +3262,7 @@ function renderHome() {
     if (target) heroCta.setAttribute("href", target);
   }
   $("#year").textContent = new Date().getFullYear();
-  const students = Data.getUsers().filter((u) => u.role === "student").length;
+  const students = registeredStudents().length;
   $("#stripStudents").textContent = students;
   $("#stripCourses").textContent = courses.length;
 }
@@ -5843,10 +5851,7 @@ function renderAdmin() {
   if (!user) return;
   const studentRows = adminStudentRows();
   const guestCount = studentRows.filter((r) => r.kind === "guest").length;
-  const students = Data.getUsers().filter(
-    (u) =>
-      u.role === "student" && u.status !== "pending" && u.status !== "rejected",
-  );
+  const students = registeredStudents();
   const courses = Data.getCourses();
   const payments = Data.getPayments();
   const approved = payments.filter((p) => p.status === "approved");
