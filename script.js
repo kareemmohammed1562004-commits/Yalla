@@ -610,6 +610,7 @@ const I18N = {
     "td.hoursSaved": "المواعيد اتحدثت",
     "td.bookSession": "احجز جلسة",
     "td.myStudentsHint": "الطلاب اللي حجزوا معاك. من هنا تحجز معاهم جلسة أو تمسح حساب اتسجل بالغلط.",
+    "td.scheduledPending": "اتحجزت. هتلاقيها «قيد المراجعة» لحد ما تفتح الجلسة في ميعادها.",
     "td.myStudentsList": "طلابي",
     "td.noStudentsYet": "لسه مفيش طالب حجز معاك",
     "td.scheduleBadTime": "اختار تاريخ ووقت الأول",
@@ -1229,6 +1230,7 @@ const I18N = {
     "td.hoursSaved": "Hours updated",
     "td.bookSession": "Schedule a session",
     "td.myStudentsHint": "Students who booked with you. Schedule a session with them, or remove an account created by mistake.",
+    "td.scheduledPending": "Booked. It stays pending until you open the session at its time.",
     "td.myStudentsList": "My students",
     "td.noStudentsYet": "No student has booked with you yet",
     "td.scheduleBadTime": "Pick a date and time first",
@@ -4083,6 +4085,28 @@ function drivePreview(url) {
 }
 
 // اسم الغرفة بيتبني من رقم الحجز — الطرفين بيوصلوا لنفس الغرفة من غير أي لينك
+// اسم وإيميل الطالب: من حسابه لو موجود، وإلا من دفعاته (الزوار)
+function studentContact(userId, fallbackEmail) {
+  const u = userId ? Data.getUser(userId) : null;
+  if (u && (u.name || u.email))
+    return { name: u.name || "", email: u.email || "" };
+  const mail = String(fallbackEmail || "").trim().toLowerCase();
+  const p = Data.getPayments().find(
+    (x) =>
+      (userId && x.userId === userId) ||
+      (mail && String(x.userEmail || "").toLowerCase() === mail),
+  );
+  if (p) return { name: p.userName || "", email: p.userEmail || "" };
+  return { name: "", email: "" };
+}
+// اللي اتشال من قايمة الأدمن مايظهرش للمدرس كمان
+function studentIsHidden(userId, email) {
+  const hidden = Data.getSettings().hiddenStudents || [];
+  return studentRowKeys({ userId: userId, email: email }).some(
+    (k) => hidden.indexOf(k) > -1,
+  );
+}
+
 function bookingRoom(b) {
   if (!b) return "";
   if (b.room) return b.room;
@@ -4095,10 +4119,22 @@ function bookingRoom(b) {
 }
 function ensureRoom(b) {
   if (!b || !b.id) return "";
-  const room = bookingRoom(b);
-  if (!b.room) Data.updateBooking(b.id, { room: room });
-  return room;
+  // الغرفة بتتاشتق من رقم الحجز، فمفيش داعي نكتبها في قاعدة البيانات
+  return bookingRoom(b);
 }
+// لينك غرفة الجلسة اللي بنكتبه في meetLink
+function sessionLink(b) {
+  if (!b || !b.id) return "";
+  return "https://meet.jit.si/" + encodeURIComponent(bookingRoom(b));
+}
+function isSessionLink(link) {
+  return /^https:\/\/meet\.jit\.si\//i.test(String(link || ""));
+}
+// الجلسة اتفتحت؟ (العلامة القديمة أو لينك الغرفة)
+function sessionStarted(b) {
+  return !!(b && (b.sessionOpenedAt || isSessionLink(b.meetLink)));
+}
+
 function sessionStart(b) {
   return new Date(b && b.at ? b.at : 0).getTime();
 }
@@ -4109,15 +4145,15 @@ function sessionEnd(b) {
 function sessionOpen(b) {
   if (!b) return false;
   const now = Date.now();
-  if (b.sessionOpenedAt) return now <= sessionEnd(b) + 30 * 60000;
+  if (sessionStarted(b)) return now <= sessionEnd(b) + 30 * 60000;
   return now >= sessionStart(b) - SESSION_LEAD_MS && now <= sessionEnd(b);
 }
 
 // وقت فتح الجلسة: من ١٥ دقيقة قبل الموعد لحد آخرها، وبس للحجوزات المؤكدة
-function sessionGate(b) {
+function sessionGate(b, teacherScheduled) {
   if (!b) return "none";
   if (
-    b.status === "pending" ||
+    (b.status === "pending" && !teacherScheduled) ||
     b.status === "cancelled" ||
     b.status === "rejected"
   )
@@ -4127,6 +4163,18 @@ function sessionGate(b) {
   if (now > sessionEnd(b)) return "late";
   return "ok";
 }
+// حجز عمله المدرس بنفسه (من غير دفعة) بيبدأ «قيد المراجعة» حسب القواعد،
+// ولسه مسموح يفتح جلسته في ميعادها.
+function teacherScheduledBooking(b) {
+  const me = Data.currentUser();
+  if (!b || !me || b.teacherId !== me.id) return false;
+  if (b.status !== "pending") return false;
+  return !Data.getPayments().some((p) => p.bookingId === b.id);
+}
+function sessionGateFor(b) {
+  return sessionGate(b, teacherScheduledBooking(b));
+}
+
 function sessionHint(b) {
   if (!b) return "";
   return Date.now() > sessionEnd(b) ? t("js.ended") : t("js.opensAt");
@@ -4153,13 +4201,13 @@ function bookingJoinHTML(b, small) {
 
 // زرار "إنشاء جلسة" جنب حجز الطالب — بيشتغل في وقته بس
 function teacherSessionButtonsHTML(b) {
-  const gate = sessionGate(b);
+  const gate = sessionGateFor(b);
   if (gate === "none") return "";
   if (gate === "early")
     return `<button class="btn btn--outline btn--sm" style="white-space:nowrap" disabled title="${esc(t("js.opensAt"))}">${icon("video")} ${t("td.notYetShort")}</button>`;
   if (gate === "late")
     return `<button class="btn btn--outline btn--sm" style="white-space:nowrap" disabled title="${esc(t("js.ended"))}">${icon("video")} ${t("td.endedShort")}</button>`;
-  if (b.sessionOpenedAt) return bookingJoinHTML(b, true);
+  if (sessionStarted(b)) return bookingJoinHTML(b, true);
   return `<button class="btn btn--teal btn--sm" onclick="openSession('${esc(b.id)}')">${icon("video")} ${t("td.openSessionBtn")}</button>`;
 }
 
@@ -4168,12 +4216,11 @@ function openSession(id) {
   const me = Data.currentUser();
   const b = Data.getBookings().find((x) => x.id === id);
   if (!me || !b) return;
-  if (sessionGate(b) !== "ok") return toast(t("js.notYet"), "err");
-  Data.updateBooking(id, {
-    room: bookingRoom(b),
-    sessionOpenedAt: new Date().toISOString(),
-    sessionOpenedBy: me.id,
-  });
+  if (sessionGateFor(b) !== "ok") return toast(t("js.notYet"), "err");
+  // القواعد بتسمح للمدرس بتعديل meetLink و status بس، فمش بنكتب أي حقل تاني
+  const patch = { meetLink: sessionLink(b) };
+  if (b.status === "pending") patch.status = "upcoming";
+  Data.updateBooking(id, patch);
   toast(t("td.sessionOpened"), "ok");
   renderTeacher();
 }
@@ -4184,12 +4231,12 @@ function sessionNotices(user) {
   return Data.getBookings(user.id)
     .filter(
       (b) =>
-        b.sessionOpenedAt &&
+        sessionStarted(b) &&
         b.status !== "cancelled" &&
         b.status !== "rejected" &&
         Date.now() <= sessionEnd(b) + 30 * 60000,
     )
-    .sort((a, b) => new Date(b.sessionOpenedAt) - new Date(a.sessionOpenedAt));
+    .sort((a, b) => new Date(b.at) - new Date(a.at));
 }
 
 function sessionNoticeHTML(user) {
@@ -4646,6 +4693,8 @@ function saveSession() {
       at,
       duration: 60,
       meetLink: link,
+      // القواعد بتطلب إنشاء الحجز بحالة pending
+      status: "pending",
     });
     toast(t("t.sessionCreated"));
   }
@@ -4861,10 +4910,11 @@ function renderTeacherProfile(id, attempt = 0) {
     selChip.scrollIntoView({ block: "nearest", inline: "center" });
 }
 
-// طلاب المدرس الحقيقيين: كل طالب مقبول عنده حجز معاه
+// طلاب المدرس = كل اللي ليهم حجز معاه، سواء عندهم حساب أو دفعوا كزوار
 function teacherStudents(user) {
   if (!user) return [];
   const seen = {};
+  const order = [];
   Data.getBookings()
     .filter(
       (b) =>
@@ -4874,18 +4924,31 @@ function teacherStudents(user) {
         b.userId,
     )
     .forEach((b) => {
-      seen[b.userId] = (seen[b.userId] || 0) + 1;
+      if (!seen[b.userId]) {
+        seen[b.userId] = 0;
+        order.push(b.userId);
+      }
+      seen[b.userId] += 1;
     });
-  return Data.getUsers()
-    .filter(
-      (u) =>
-        u.role === "student" &&
-        u.status !== "pending" &&
-        u.status !== "rejected" &&
-        seen[u.id],
-    )
-    .map((u) => ({ user: u, sessions: seen[u.id] }))
-    .sort((a, b) => String(a.user.name).localeCompare(String(b.user.name)));
+  return order
+    .map((id) => {
+      const acc = Data.getUser(id);
+      const c = studentContact(id, "");
+      return {
+        id: id,
+        name: c.name || t("ad.guest"),
+        email: c.email || "",
+        guest: !acc,
+        status: acc ? acc.status || "active" : "guest",
+        sessions: seen[id],
+      };
+    })
+    .filter((row) => {
+      if (studentIsHidden(row.id, row.email)) return false;
+      if (row.guest) return true;
+      return row.status !== "pending" && row.status !== "rejected";
+    })
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 
 function teacherStudentsCardHTML(list) {
@@ -4901,11 +4964,15 @@ function teacherStudentsCardHTML(list) {
                 .map(
                   (row) => `
             <tr>
-              <td data-l="${t("f.student")}"><b>${esc(row.user.name)}</b></td>
-              <td data-l="${t("f.email")}" dir="ltr" style="text-align:start">${esc(row.user.email || "—")}</td>
+              <td data-l="${t("f.student")}"><b>${esc(row.name)}</b>${
+                row.guest
+                  ? ` <span class="badge badge--orange">${t("ad.guest")}</span>`
+                  : ""
+              }</td>
+              <td data-l="${t("f.email")}" dir="ltr" style="text-align:start">${esc(row.email || "—")}</td>
               <td data-l="${t("td.studentSessions")}">${row.sessions}</td>
               <td data-l="${t("th.action")}"><div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button class="btn btn--teal btn--sm" onclick="scheduleWithStudent('${esc(row.user.id)}')">${icon("calendar")} ${t("td.bookSession")}</button>
+                <button class="btn btn--teal btn--sm" onclick="scheduleWithStudent('${esc(row.id)}')">${icon("calendar")} ${t("td.bookSession")}</button>
               </div></td>
             </tr>`,
                 )
@@ -4922,8 +4989,9 @@ let scheduleStudentId = null;
 
 function scheduleWithStudent(id) {
   const me = Data.currentUser();
-  const u = Data.getUser(id);
-  if (!me || !u) return;
+  const c = studentContact(id, "");
+  if (!me || !id) return;
+  const name = c.name || t("ad.guest");
   scheduleStudentId = id;
   const soon = new Date(Date.now() + 10 * 60000);
   soon.setMinutes(Math.ceil(soon.getMinutes() / 5) * 5);
@@ -4933,7 +5001,7 @@ function scheduleWithStudent(id) {
     ":" +
     String(soon.getMinutes()).padStart(2, "0");
   const myCourses = Data.getCourses().filter((c) => c.teacherId === me.id);
-  openModal(`<h3>${t("td.scheduleTitle")} ${esc(u.name)}</h3>
+  openModal(`<h3>${t("td.scheduleTitle")} ${esc(name)}</h3>
     <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px">${t("td.scheduleHint")}</p>
     <div style="display:flex;flex-direction:column;gap:12px">
       <div class="field"><label for="scDate">${t("f.date")}</label><input class="input" type="date" id="scDate" value="${dateVal}"></div>
@@ -4978,11 +5046,12 @@ function doScheduleWithStudent() {
     title: course ? course.title : t("td.sessionTitle"),
     at: at.toISOString(),
     duration: 60,
-    status: "upcoming",
+    // القواعد بتطلب إنشاء الحجز بحالة pending، وبعدها فتح الجلسة بيحوّلها upcoming
+    status: "pending",
   });
   scheduleStudentId = null;
   closeModal();
-  toast(t("td.scheduleDone"), "ok");
+  toast(t("td.scheduledPending"), "ok");
   renderTeacher();
 }
 
