@@ -518,6 +518,14 @@ const I18N = {
     "js.guestTitle": "ادخل جلستك",
     "js.guestBody": "اكتب إيميلك ورقم العملية اللي حجزت بيه، وهتفتح لك الجلسة.",
     "js.guestEnter": "افتح الجلسة",
+    "js.waitStudent": "في انتظار الطالب",
+    "js.waitNone": "الطالب مجاش لحد دلوقتي",
+    "js.waitEnd": "اقفل الجلسة",
+    "js.waitMore": "استنى ٥ دقايق كمان",
+    "js.waitClosed": "الجلسة اتقفلت",
+    "js.studentIn": "الطالب دخل",
+    "js.teacherOpened": "المدرس فتح الجلسة",
+    "js.openNow": "افتح الجلسة",
     "js.refLabel": "رقم العملية",
     "js.with": "مع",
     "js.teacherLink": "لينك المدرس (لو موجود)",
@@ -1156,6 +1164,14 @@ const I18N = {
     "js.guestTitle": "Join your session",
     "js.guestBody": "Enter your email and the payment reference you booked with, and the room opens.",
     "js.guestEnter": "Open the room",
+    "js.waitStudent": "Waiting for the student",
+    "js.waitNone": "The student has not joined yet",
+    "js.waitEnd": "Close the session",
+    "js.waitMore": "Wait 5 more minutes",
+    "js.waitClosed": "The session is closed",
+    "js.studentIn": "The student joined",
+    "js.teacherOpened": "The teacher opened the session",
+    "js.openNow": "Open the session",
     "js.refLabel": "Payment reference",
     "js.with": "with",
     "js.teacherLink": "Teacher's link (if any)",
@@ -2982,7 +2998,7 @@ function pageTickSig() {
     const b =
       Data.getBookings().find((x) => x.id === id) ||
       (ref ? Data.getSessions(ref).find((x) => x.id === id) : null);
-    if (!b) return "";
+    if (!b) return "s:" + id + ":none";
     return "s:" + id + ":" + (sessionOpen(b) ? "open" : "closed");
   }
   if (hash === "#/student") {
@@ -2992,7 +3008,49 @@ function pageTickSig() {
   return "";
 }
 
+// نسخة الجلسة على السيرفر: بنقراها كل ٣٠ ثانية، ولو فيها حاجة جديدة نرسم من جديد
+function refreshSessionDoc(bookingId) {
+  if (!bookingId) return;
+  if (!Sync.enabled || typeof Sync.readSession !== "function") return;
+  const key = (x) =>
+    x
+      ? [
+          x.at || "",
+          Number(x.duration) || 0,
+          x.meetLink || "",
+          x.status || "",
+          x.studentJoinedAt || "",
+        ].join("|")
+      : "";
+  Sync.readSession(bookingId)
+    .then((doc) => {
+      if (!doc) return;
+      if (doc.studentJoinedAt) _joinedAt[bookingId] = doc.studentJoinedAt;
+      const user = Data.currentUser();
+      const ref = studentRefOf(user);
+      const cached = ref
+        ? Data.getSessions(ref).find((x) => x.id === bookingId)
+        : null;
+      const local = Data.getBookings().find((x) => x.id === bookingId);
+      const onScreen = local || cached;
+      if (onScreen && key(onScreen) === key(doc)) return;
+      if (ref) {
+        const list = Data.getSessions(ref)
+          .filter((x) => x.id !== bookingId)
+          .concat([doc]);
+        Data.saveSessions(ref, list);
+      }
+      try {
+        renderSession(bookingId);
+      } catch (e) {
+        /* مش مشكلة */
+      }
+    })
+    .catch(() => {});
+}
+
 function stopPageTick() {
+  stopWaitCountdown();
   if (_pageTickTimer) {
     clearInterval(_pageTickTimer);
     _pageTickTimer = null;
@@ -3012,6 +3070,10 @@ function syncPageTick() {
   }
   _pageTickSig = sig;
   _pageTickTimer = setInterval(() => {
+    // كل ٣٠ ثانية: نقرا نسخة الجلسة من السيرفر، ولو اتغيّرت نرسم من جديد
+    const _h = String(location.hash || "");
+    if (_h.indexOf("#/session/") === 0)
+      refreshSessionDoc(_h.slice("#/session/".length));
     const now = pageTickSig();
     if (!now) {
       stopPageTick();
@@ -4457,6 +4519,9 @@ function sessionEnd(b) {
 // الجلسة بتفتح قبل الموعد بـ ١٥ دقيقة وتقفل بعد آخرها
 function sessionOpen(b) {
   if (!b) return false;
+  // الجلسة المقفولة أو الملغية مبتفتحش لحد
+  if (b.status === "done" || b.status === "cancelled" || b.status === "rejected")
+    return false;
   const now = Date.now();
   if (sessionStarted(b)) return now <= sessionEnd(b) + 30 * 60000;
   return now >= sessionStart(b) - SESSION_LEAD_MS && now <= sessionEnd(b);
@@ -4490,6 +4555,7 @@ function sessionGateFor(b) {
 
 function sessionHint(b) {
   if (!b) return "";
+  if (b.status === "done" || b.status === "cancelled") return t("js.waitClosed");
   return Date.now() > sessionEnd(b) ? t("js.ended") : t("js.opensAt");
 }
 function sessionEmbedURL(b, name) {
@@ -4572,7 +4638,8 @@ function openSession(id) {
   const me = Data.currentUser();
   const b = Data.getBookings().find((x) => x.id === id);
   if (!me || !b) return;
-  if (sessionGateFor(b) !== "ok") return toast(t("js.notYet"), "err");
+  if (b.status === "cancelled" || b.status === "rejected")
+    return toast(t("js.notYet"), "err");
   // القواعد بتسمح للمدرس بتعديل meetLink و status بس، فمش بنكتب أي حقل تاني
   const patch = { meetLink: sessionLink(b) };
   if (b.status === "pending") patch.status = "upcoming";
@@ -4793,8 +4860,15 @@ function renderSession(bookingId) {
         : ""
     }
   </div>`;
+  const isTeacherView = !!(user && b.teacherId === user.id);
+  const joinedAt = b.studentJoinedAt || _joinedAt[b.id] || "";
+  const waitLine = !isTeacherView
+    ? ""
+    : joinedAt
+      ? `<div id="waitLine" style="margin-bottom:10px"><div class="banner" style="margin:0">${icon("check-circle")}<div style="font-weight:700">${t("js.studentIn")}</div></div></div>`
+      : `<div id="waitLine" style="margin-bottom:10px"></div>`;
   const body = sessionOpen(b)
-    ? `<iframe src="${esc(sessionEmbedURL(b, who))}"
+    ? `${waitLine}<iframe src="${esc(sessionEmbedURL(b, who))}"
         allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
         allowfullscreen
         style="width:100%;height:min(72vh,720px);min-height:420px;border:0;border-radius:16px;background:#0b1220"></iframe>
@@ -4808,6 +4882,186 @@ function renderSession(bookingId) {
     t("js.subtitle"),
     `<div style="max-width:1040px;margin:0 auto">${head}${body}</div>`,
   );
+  if (isTeacherView && sessionOpen(b) && !joinedAt) startWaitCountdown(b);
+  else stopWaitCountdown();
+  // الطالب: لما الغرفة تفتح عنده، بنبلّغ السيرفر إنه دخل
+  if (!isTeacherView && user && user.role === "student" && sessionOpen(b))
+    markStudentJoined(b.id);
+}
+
+/* ============================================================
+   انتظار الطالب ٥ دقايق بعد ما المدرس يفتح الجلسة
+   - العدّاد بيتحدّث في سطر صغير لوحده، من غير ما يعيد رسم الغرفة
+   - مفيش أي قطع تلقائي لأي حد
+   ============================================================ */
+const _joinedAt = {};
+const _joinedSent = {};
+function markStudentJoined(id) {
+  if (!id || _joinedSent[id]) return;
+  _joinedSent[id] = true;
+  if (typeof Sync.markStudentJoined === "function") Sync.markStudentJoined(id);
+}
+
+/* ============================================================
+   تنبيه الطالب: المدرس فتح الجلسة — سطر واحد فوق أي صفحة
+   ============================================================ */
+let _sessionBannerEl = null;
+let _sessionBannerId = "";
+
+function hideSessionBanner() {
+  if (_sessionBannerEl && _sessionBannerEl.parentNode)
+    _sessionBannerEl.parentNode.removeChild(_sessionBannerEl);
+  _sessionBannerEl = null;
+  _sessionBannerId = "";
+}
+
+function showSessionBanner(id) {
+  if (!id) return;
+  if (_sessionBannerEl && _sessionBannerId === id) return;
+  hideSessionBanner();
+  const el = document.createElement("div");
+  el.id = "sessionBanner";
+  el.style.cssText =
+    "position:fixed;top:0;left:0;right:0;z-index:9999;display:flex;gap:8px;align-items:center;" +
+    "justify-content:space-between;padding:8px 12px;background:#0b6b3a;color:#fff;font-size:13px;" +
+    "font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.25)";
+  el.innerHTML =
+    `<span>${t("js.teacherOpened")}</span>` +
+    `<button class="btn btn--soft btn--sm" style="white-space:nowrap" onclick="goToSession('${esc(id)}')">${t("js.openNow")}</button>`;
+  document.body.appendChild(el);
+  _sessionBannerEl = el;
+  _sessionBannerId = id;
+}
+
+function goToSession(id) {
+  hideSessionBanner();
+  location.hash = "#/session/" + id;
+}
+
+function checkSessionBanner() {
+  const user = Data.currentUser();
+  const hash = String(location.hash || "");
+  if (!user || user.role !== "student") return hideSessionBanner();
+  if (hash.indexOf("#/session/") === 0) return hideSessionBanner();
+  const list = studentSessions(user) || [];
+  const live = list.find(
+    (b) =>
+      sessionStarted(b) &&
+      sessionOpen(b) &&
+      b.status !== "cancelled" &&
+      b.status !== "rejected",
+  );
+  if (!live) return hideSessionBanner();
+  showSessionBanner(live.id);
+}
+
+// كل ٣٠ ثانية: نسأل السيرفر عن جلسات الطالب، ولو فيه جلسة اتفتحت نطلّع السطر
+function refreshSessionsTick() {
+  const user = Data.currentUser();
+  if (!user || user.role !== "student") return hideSessionBanner();
+  const ref = studentRefOf(user);
+  if (!ref) return;
+  if (!Sync.enabled || typeof Sync.readSessions !== "function")
+    return checkSessionBanner();
+  Sync.readSessions(ref)
+    .then((list) => {
+      if (list && list.length) {
+        const cur = Data.getSessions(ref);
+        const map = {};
+        cur.forEach((x) => {
+          if (x && x.id) map[x.id] = x;
+        });
+        list.forEach((x) => {
+          if (x && x.id)
+            map[x.id] = Object.assign({}, map[x.id] || {}, x);
+        });
+        Data.saveSessions(
+          ref,
+          Object.keys(map).map((k) => map[k]),
+        );
+      }
+      checkSessionBanner();
+    })
+    .catch(() => {
+      checkSessionBanner();
+    });
+}
+
+const WAIT_MS = 5 * 60 * 1000;
+let _waitTimer = null;
+const _waitStart = {};
+
+function stopWaitCountdown() {
+  if (_waitTimer) {
+    clearInterval(_waitTimer);
+    _waitTimer = null;
+  }
+}
+
+function waitLeft(b) {
+  if (!b || !b.id) return 0;
+  if (!_waitStart[b.id]) _waitStart[b.id] = Date.now();
+  return Math.max(0, Math.round((_waitStart[b.id] + WAIT_MS - Date.now()) / 1000));
+}
+
+function waitLineHTML(b) {
+  const left = waitLeft(b);
+  const m = Math.floor(left / 60);
+  const s = left % 60;
+  return `<div class="banner" style="margin:0;align-items:center">
+      ${icon("clock")}
+      <div style="font-weight:700">${t("js.waitStudent")} — ${m}:${String(s).padStart(2, "0")}</div>
+    </div>`;
+}
+
+function waitDoneHTML(b) {
+  return `<div class="banner" style="margin:0;display:block">
+      <div style="font-weight:700;margin-bottom:8px">${t("js.waitNone")}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn--danger btn--sm" onclick="endWaitSession('${esc(b.id)}')">${t("js.waitEnd")}</button>
+        <button class="btn btn--outline btn--sm" onclick="keepWaiting('${esc(b.id)}')">${t("js.waitMore")}</button>
+      </div>
+    </div>`;
+}
+
+function startWaitCountdown(b, restart) {
+  stopWaitCountdown();
+  if (!b || !b.id) return;
+  if (!$("#waitLine")) return;
+  if (restart || !_waitStart[b.id]) _waitStart[b.id] = Date.now();
+  const tick = () => {
+    const box = $("#waitLine");
+    if (!box) {
+      stopWaitCountdown();
+      return;
+    }
+    if (waitLeft(b) > 0) {
+      box.innerHTML = waitLineHTML(b);
+      return;
+    }
+    stopWaitCountdown();
+    box.innerHTML = waitDoneHTML(b);
+  };
+  tick();
+  _waitTimer = setInterval(tick, 1000);
+}
+
+function keepWaiting(id) {
+  const b = Data.getBookings().find((x) => x.id === id);
+  if (!b) return;
+  _waitStart[id] = Date.now();
+  startWaitCountdown(b, true);
+}
+
+// المدرس بيقفل الجلسة بنفسه: مفيش قطع تلقائي لحد
+function endWaitSession(id) {
+  const b = Data.getBookings().find((x) => x.id === id);
+  if (!b) return;
+  stopWaitCountdown();
+  _waitStart[id] = 0;
+  Data.updateBooking(id, { status: "done" });
+  toast(t("js.waitClosed"), "ok");
+  renderSession(id);
 }
 
 function videoEmbedHTML(v) {
@@ -7561,6 +7815,14 @@ async function changePassword() {
     console.warn("router:", e);
   }
   refreshSyncStatus();
+  setTimeout(checkSessionBanner, 800);
+  setInterval(() => {
+    try {
+      refreshSessionsTick();
+    } catch (e) {
+      /* مش مشكلة */
+    }
+  }, 30000);
 
   // المزامنة مع Firebase (لو الإعدادات مليانة). من غير إعدادات: مفيش أي طلب شبكة.
   Sync.start();
@@ -7633,6 +7895,17 @@ async function changePassword() {
       }
     } catch (err) {
       console.warn("session push:", err);
+    }
+  };
+  // الطالب بيسجّل إنه دخل الجلسة، عشان المدرس يشوف إنه جه
+  Sync.markStudentJoined = async function (id) {
+    if (!this._fs || !id) return;
+    try {
+      await this._fs
+        .doc("sessions/" + id)
+        .set({ studentJoinedAt: new Date().toISOString() }, { merge: true });
+    } catch (err) {
+      console.warn("join mark:", err);
     }
   };
   Sync.readSession = async function (id) {
