@@ -376,6 +376,14 @@ const I18N = {
     "st.latestLessons": "أحدث الدروس",
     "st.myCourses": "دوراتي",
     "st.newBooking": "حجز جديد",
+    "st.pendingConfirm": "في انتظار تأكيد المدرس",
+    "bk.phoneLabel": "رقم الواتساب",
+    "bk.phoneHint": "بنبعت عليه رابط الجلسة",
+    "bk.phoneBad": "اكتب رقم صحيح (أرقام بس)",
+    "td.waSend": "واتساب",
+    "td.waNoPhone": "مفيش رقم محفوظ — واتساب هيسألك تختار الرقم",
+    "wa.intro": "جلسة إنجليزي مع يلا — ",
+    "wa.link": "رابط الجلسة:",
     "st.noUpcoming": "مفيش مواعيد قادمة",
     "st.notActive": "غير مفعل",
     "st.rejected": "مرفوض",
@@ -1000,6 +1008,14 @@ const I18N = {
     "st.latestLessons": "Latest lessons",
     "st.myCourses": "My courses",
     "st.newBooking": "New booking",
+    "st.pendingConfirm": "Waiting for the teacher",
+    "bk.phoneLabel": "WhatsApp number",
+    "bk.phoneHint": "The session link goes there",
+    "bk.phoneBad": "Enter a valid number (digits only)",
+    "td.waSend": "WhatsApp",
+    "td.waNoPhone": "No number saved, WhatsApp will ask you to pick a contact",
+    "wa.intro": "English session with Yalla — ",
+    "wa.link": "Session link:",
     "st.noUpcoming": "No upcoming lessons",
     "st.notActive": "Not active",
     "st.rejected": "Rejected",
@@ -1830,6 +1846,46 @@ const Data = {
     const all = this._load().bookings.slice();
     return userId ? all.filter((b) => b.userId === userId) : all;
   },
+  // رقم العملية اللي بيفتح المحتوى لصاحب الحجز (مفتاح نسخة الجلسات)
+  studentRef(userId, email) {
+    const db = this._load();
+    const uid = String(userId || "");
+    const mail = String(email || "").trim().toLowerCase();
+    const ok = (p) => p && p.status === "approved" && p.reference;
+    const byId = uid
+      ? (db.payments || []).find((p) => ok(p) && p.userId === uid)
+      : null;
+    if (byId) return this.normRef(byId.reference);
+    const u = uid ? (db.users || []).find((x) => x.id === uid) : null;
+    const m = String((u && u.email) || mail || "").trim().toLowerCase();
+    const byMail = m
+      ? (db.payments || []).find(
+          (p) => ok(p) && String(p.userEmail || "").trim().toLowerCase() === m,
+        )
+      : null;
+    return byMail ? this.normRef(byMail.reference) : "";
+  },
+  // كاش جلسات الطالب (بتتقرأ من studentSessions/<رقم العملية>)
+  sessionsKey(ref) {
+    return "ype_sessions_" + String(ref || "");
+  },
+  getSessions(ref) {
+    if (!ref) return [];
+    try {
+      const list = JSON.parse(localStorage.getItem(this.sessionsKey(ref)) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];
+    }
+  },
+  saveSessions(ref, list) {
+    if (!ref) return;
+    try {
+      localStorage.setItem(this.sessionsKey(ref), JSON.stringify(list || []));
+    } catch (e) {
+      /* مفيش مساحة */
+    }
+  },
   addBooking(b) {
     const db = this._load();
     const row = Object.assign(
@@ -2004,9 +2060,10 @@ const Data = {
     if (!s) return null;
     const u = this.getUser(s.id);
     if (u) return u;
-    // سجل الحساب مش موجود (اتشال بالغلط مثلًا). الأدمن والمدرس بيكملوا ببيانات
-    // الجلسة عشان اللوحة تفتح عادي، من غير أي رسالة خطأ ومن غير ما نعمل سجل جديد.
-    if (s.role === "admin" || s.role === "teacher") {
+    // سجل الحساب مش موجود (اتشال بالغلط، أو طالب داخل برقم عملية على جهاز تاني).
+    // بنكمل ببيانات الجلسة عشان الصفحة تفتح، من غير رسالة خطأ ومن غير سجل جديد.
+    const refStudent = String(s.id || "").indexOf("ref-") === 0;
+    if (s.role === "admin" || s.role === "teacher" || refStudent) {
       return {
         id: s.id,
         role: s.role,
@@ -2898,7 +2955,76 @@ function showScreen(name) {
     if (el) el.classList.toggle("active", s === name);
   });
   window.scrollTo(0, 0);
+  syncPageTick();
 }
+
+/* ============================================================
+   تحديث الصفحة كل ٣٠ ثانية (من غير ما نعيد تحميل الجلسة وهي شغالة)
+   - صفحة الجلسة: بترسم من جديد لما الغرفة تفتح ولما الجلسة تخلص
+   - صفحة الطالب: بترسم من جديد لو ظهرت جلسة أو اتغيّر حالتها
+   ============================================================ */
+let _pageTickTimer = null;
+let _pageTickSig = "";
+
+function pageTickSig() {
+  const hash = String(location.hash || "");
+  const user = Data.currentUser();
+  if (!user) return "";
+  if (hash.indexOf("#/session/") === 0) {
+    const id = hash.slice("#/session/".length);
+    const ref = studentRefOf(user);
+    const b =
+      Data.getBookings().find((x) => x.id === id) ||
+      (ref ? Data.getSessions(ref).find((x) => x.id === id) : null);
+    if (!b) return "";
+    return "s:" + id + ":" + (sessionOpen(b) ? "open" : "closed");
+  }
+  if (hash === "#/student") {
+    const list = studentSessions(user);
+    return "h:" + list.map((r) => r.id + ":" + (r.status || "")).join(",");
+  }
+  return "";
+}
+
+function stopPageTick() {
+  if (_pageTickTimer) {
+    clearInterval(_pageTickTimer);
+    _pageTickTimer = null;
+  }
+  _pageTickSig = "";
+}
+
+function syncPageTick() {
+  const sig = pageTickSig();
+  if (!sig) {
+    stopPageTick();
+    return;
+  }
+  if (_pageTickTimer) {
+    _pageTickSig = sig;
+    return;
+  }
+  _pageTickSig = sig;
+  _pageTickTimer = setInterval(() => {
+    const now = pageTickSig();
+    if (!now) {
+      stopPageTick();
+      return;
+    }
+    if (now === _pageTickSig) return;
+    _pageTickSig = now;
+    try {
+      router();
+    } catch (e) {
+      /* مش مشكلة */
+    }
+  }, 30000);
+}
+
+window.addEventListener("hashchange", () => {
+  // الصفحة اتغيّرت: لو الصفحة الجديدة مش محتاجة التحديث الدوري بنوقفه
+  setTimeout(syncPageTick, 0);
+});
 
 function parseHash() {
   const h = (location.hash || "#/").replace(/^#/, "");
@@ -4007,6 +4133,76 @@ function miniCourseHTML(c, enrolled, progress) {
   </a>`;
 }
 
+// رقم العملية بتاع الطالب: من الجلسة نفسها لو داخل بالكود، أو من دفعاته
+function studentRefOf(user) {
+  if (!user) return "";
+  const id = String(user.id || "");
+  if (id.indexOf("ref-") === 0) return id.slice(4);
+  return Data.studentRef(user.id, user.email);
+}
+
+// بنقرأ نسخة الجلسات مرة واحدة كل ما نفتح الصفحة
+const _sessionsFetched = {};
+function refreshStudentSessions(user) {
+  const ref = studentRefOf(user);
+  if (!ref || !Sync.enabled || _sessionsFetched[ref]) return;
+  _sessionsFetched[ref] = true;
+  Sync.readSessions(ref).then((list) => {
+    if (!list || !list.length) return;
+    Data.saveSessions(ref, list);
+    try {
+      router();
+    } catch (e) {
+      /* مش مشكلة */
+    }
+  });
+}
+
+// مواعيد الطالب: من الحجوزات لو البيانات متاحة، ومن نسخة الجلسات لو الدخول برقم العملية
+function studentSessions(user) {
+  const now = Date.now();
+  const seen = {};
+  const rows = [];
+  const add = (r) => {
+    if (!r || !r.id || seen[r.id]) return;
+    if (r.status === "cancelled" || r.status === "rejected") return;
+    const at = new Date(r.at || 0).getTime();
+    if (!at) return;
+    if (now > at + (Number(r.duration) || 60) * 60000 + 30 * 60000) return;
+    seen[r.id] = true;
+    rows.push(r);
+  };
+  Data.getBookings(user.id)
+    .filter((b) => b.status === "upcoming" || b.status === "pending")
+    .forEach(add);
+  const ref = studentRefOf(user);
+  if (ref) Data.getSessions(ref).forEach(add);
+  return rows.sort((a, b) => new Date(a.at) - new Date(b.at));
+}
+
+function studentApptHTML(r, user) {
+  const d = new Date(r.at);
+  const tch = r.teacherName || (Data.getUser(r.teacherId) || {}).name || "";
+  const course = r.courseId ? Data.getCourse(r.courseId) : null;
+  const titleHTML =
+    course && canSeeCourse(course, user)
+      ? '<a href="#/course/' + course.id + '" style="color:inherit;text-decoration:none">' + esc(r.title) + "</a>"
+      : esc(r.title || t("td.sessionTitle"));
+  const pending =
+    r.status === "pending"
+      ? `<span class="badge badge--orange" style="margin-inline-start:6px">${t("st.pendingConfirm")}</span>`
+      : "";
+  return `
+    <div class="appt">
+      <div class="appt__date"><b>${d.getDate()}</b><span>${months()[d.getMonth()]}</span></div>
+      <div class="appt__body">
+        <b>${titleHTML}${pending}</b>
+        <span>${icon("clock")} ${fmtTime(r.at)} • ${Number(r.duration) || 60} ${t("common.minutes")}${tch ? " • " + esc(tch) : ""}</span>
+      </div>
+      ${bookingJoinHTML(r, true)}
+    </div>`;
+}
+
 function renderStudent() {
   const user = Data.currentUser();
   if (!user) return;
@@ -4015,9 +4211,8 @@ function renderStudent() {
   const courses = Data.getCourses().filter(
     (c) => myIds.includes(c.id) || canSeeCourse(c, null),
   );
-  const bookings = Data.getBookings(user.id)
-    .filter((b) => b.status === "upcoming")
-    .sort((a, b) => new Date(a.at) - new Date(b.at));
+  const bookings = studentSessions(user);
+  refreshStudentSessions(user);
 
   const lessonsDone = Object.values(user.progress || {}).reduce(
     (a, p) => a + Math.round(p / 25),
@@ -4065,28 +4260,7 @@ function renderStudent() {
     : "";
 
   const appts = bookings.length
-    ? bookings
-        .map((b) => {
-          const d = new Date(b.at);
-          return `
-    <div class="appt">
-      <div class="appt__date"><b>${d.getDate()}</b><span>${months()[d.getMonth()]}</span></div>
-      <div class="appt__body">
-        <b>${
-          canSeeCourse(Data.getCourse(b.courseId), user)
-            ? '<a href="#/course/' +
-              b.courseId +
-              '" style="color:inherit;text-decoration:none">' +
-              esc(b.title) +
-              "</a>"
-            : esc(b.title)
-        }</b>
-        <span>${icon("clock")} ${fmtTime(b.at)} • ${b.duration} ${t("common.minutes")}</span>
-      </div>
-      ${bookingJoinHTML(b, true)}
-    </div>`;
-        })
-        .join("")
+    ? bookings.map((r) => studentApptHTML(r, user)).join("")
     : `<div class="empty">${icon("calendar")} ${t("st.noUpcoming")}</div>`;
 
   // أحدث الدروس من الدورات المفعّلة
@@ -4330,6 +4504,49 @@ function teacherSessionButtonsHTML(b) {
   return `<button class="btn btn--teal btn--sm" onclick="openSession('${esc(b.id)}')">${icon("video")} ${t("td.openSessionBtn")}</button>`;
 }
 
+// رقم واتساب بصيغة دولية (مصر 20) لو مكتوب محلي
+function waNumber(phone) {
+  let d = String(phone || "").replace(/\D+/g, "");
+  if (!d) return "";
+  if (d.indexOf("00") === 0) d = d.slice(2);
+  if (d.length === 11 && d.charAt(0) === "0") d = "20" + d.slice(1);
+  else if (d.length === 10 && d.charAt(0) === "1") d = "20" + d;
+  return d.length >= 10 ? d : "";
+}
+
+// صفحة الجلسة نفسها (بتفتح بالمعرّف، والطالب بيدخل بإيميله ورقم عمليته)
+function sessionPageURL(b) {
+  if (!b || !b.id) return "";
+  return location.origin + location.pathname + "#/session/" + b.id;
+}
+
+function sessionShareText(b) {
+  if (!b) return "";
+  const link = b.meetLink || sessionPageURL(b);
+  const when = b.at ? fmtDate(b.at) + " • " + fmtTime(b.at) : "";
+  return (
+    t("wa.intro") +
+    (b.title || t("td.sessionTitle")) +
+    "\n" +
+    when +
+    "\n" +
+    t("wa.link") +
+    " " +
+    link
+  );
+}
+
+// زرار واتساب: بيروح للرقم لو موجود، وإلا بيفتح واتساب تختار الرقم بنفسك
+function sessionShareBtnHTML(b) {
+  if (!b || !b.id) return "";
+  const num = waNumber(b.phone);
+  const text = sessionShareText(b);
+  const href = num
+    ? "https://wa.me/" + num + "?text=" + encodeURIComponent(text)
+    : "https://wa.me/?text=" + encodeURIComponent(text);
+  return `<a class="btn btn--soft btn--sm" style="white-space:nowrap" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(num ? t("td.waSend") : t("td.waNoPhone"))}">${t("td.waSend")}</a>`;
+}
+
 // المدرس بيفتح الجلسة على نفس ميعاد حجز الطالب
 function openSession(id) {
   const me = Data.currentUser();
@@ -4340,6 +4557,8 @@ function openSession(id) {
   const patch = { meetLink: sessionLink(b) };
   if (b.status === "pending") patch.status = "upcoming";
   Data.updateBooking(id, patch);
+  const opened = Data.getBookings().find((x) => x.id === id);
+  if (opened) Sync.pushSession(opened);
   toast(t("td.sessionOpened"), "ok");
   renderTeacher();
 }
@@ -4473,11 +4692,41 @@ async function sessionGuestLogin(bookingId) {
   showScreen("booking");
 }
 
+// الطالب اللي داخل برقم عملية مش بيقدر يقرا bookings، فبنقرا نسخة الجلسة
+const _sessionReadTried = {};
+function sessionFallback(bookingId, user) {
+  const ref = studentRefOf(user);
+  const cached = ref
+    ? Data.getSessions(ref).find((x) => x.id === bookingId)
+    : null;
+  if (cached) return Object.assign({}, cached, { id: bookingId, sessionOnly: true });
+  if (Sync.enabled && !_sessionReadTried[bookingId]) {
+    _sessionReadTried[bookingId] = true;
+    Sync.readSession(bookingId).then((doc) => {
+      if (!doc) return;
+      if (ref) {
+        const list = Data.getSessions(ref)
+          .filter((x) => x.id !== bookingId)
+          .concat([doc]);
+        Data.saveSessions(ref, list);
+      }
+      try {
+        renderSession(bookingId);
+      } catch (e) {
+        /* مش مشكلة */
+      }
+    });
+  }
+  return null;
+}
+
 function renderSession(bookingId) {
   const el = $("#app-booking");
   if (!el) return;
   const user = Data.currentUser();
-  const b = Data.getBookings().find((x) => x.id === bookingId) || null;
+  const b =
+    Data.getBookings().find((x) => x.id === bookingId) ||
+    sessionFallback(bookingId, user);
   if (!b) {
     el.innerHTML = guestShell(
       t("js.title"),
@@ -4494,7 +4743,8 @@ function renderSession(bookingId) {
     (user.role === "admin" ||
       user.id === b.teacherId ||
       user.id === b.userId ||
-      (!!mail && mail === ownerMail));
+      (!!mail && mail === ownerMail) ||
+      (b.sessionOnly === true && user.role === "student"));
   if (!allowed) {
     el.innerHTML = guestShell(
       t("js.title"),
@@ -4744,6 +4994,10 @@ function sessionsCardHTML(user) {
     </div>
     <div class="field"><label for="ssDate">${t("f.date")}</label><input class="input" type="date" id="ssDate" value="${dateVal}"></div>
     <div class="field"><label for="ssTime">${t("f.time")}</label><input class="input" type="time" id="ssTime" value="${timeVal}"></div>
+    <div class="field">
+      <label for="ssPhone">${t("bk.phoneLabel")}</label>
+      <input class="input" id="ssPhone" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx" value="${esc(e && e.phone ? e.phone : "")}">
+    </div>
     <div class="field field--full">
       <label for="ssLink">${t("t.meetLinkLabel")}</label>
       <input class="input" id="ssLink" dir="ltr" placeholder="https://meet.google.com/xxx-xxxx-xxx" value="${esc(e && e.meetLink ? e.meetLink : "")}">
@@ -4791,6 +5045,8 @@ function saveSession() {
     return toast(t("t.meetLinkHttp"), "err");
   const studentId = $("#ssStudent").value;
   const courseId = $("#ssCourse").value;
+  const phoneEl = $("#ssPhone");
+  const phone = phoneEl ? String(phoneEl.value || "").trim() : "";
   const course = Data.getCourse(courseId);
   const at = new Date(date + "T" + time).toISOString();
   if (sessionEditing) {
@@ -4801,10 +5057,12 @@ function saveSession() {
       at,
       meetLink: link,
     });
+    const edited = Data.getBookings().find((x) => x.id === sessionEditing);
+    if (edited) Sync.pushSession(edited);
     sessionEditing = null;
     toast(t("t.sessionUpdated"));
   } else {
-    Data.addBooking({
+    const made = Data.addBooking({
       userId: studentId,
       teacherId: user.id,
       courseId,
@@ -4814,7 +5072,9 @@ function saveSession() {
       meetLink: link,
       // القواعد بتطلب إنشاء الحجز بحالة pending
       status: "pending",
+      phone: phone,
     });
+    if (made) Sync.pushSession(made);
     toast(t("t.sessionCreated"));
   }
   renderTeacher();
@@ -5159,7 +5419,7 @@ function doScheduleWithStudent() {
   const courseEl = $("#scCourse");
   const courseId = courseEl ? courseEl.value : "";
   const course = courseId ? Data.getCourse(courseId) : null;
-  Data.addBooking({
+  const made = Data.addBooking({
     userId: scheduleStudentId,
     teacherId: me.id,
     courseId: courseId,
@@ -5169,6 +5429,7 @@ function doScheduleWithStudent() {
     // القواعد بتطلب إنشاء الحجز بحالة pending، وبعدها فتح الجلسة بيحوّلها upcoming
     status: "pending",
   });
+  if (made) Sync.pushSession(made);
   scheduleStudentId = null;
   closeModal();
   toast(t("td.scheduledPending"), "ok");
@@ -5222,6 +5483,7 @@ function renderTeacher() {
             <div class="list-row__main">
               <b>${esc(who)} — ${esc(b.title || "")}</b>
               <span>${fmtDate(b.at)} • ${fmtTime(b.at)}${b.slot ? " • " + timeLabel(b.slot) : ""}</span>
+              <span style="margin-top:6px">${sessionShareBtnHTML(b)}</span>
             </div>
             <div class="list-row__side" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
               ${stateLabel[b.status] || ""}
@@ -6457,6 +6719,11 @@ function renderBooking(teacherId) {
         <div style="font-size:13px;font-weight:700;margin-bottom:8px">${t("bk.availableTimes")}</div>
         <div class="slots" id="slotsBox"></div>
       </div>
+      <div class="field" style="margin-top:16px">
+        <label for="bkPhone">${t("bk.phoneLabel")}</label>
+        <input class="input" id="bkPhone" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
+        <p style="font-size:11.5px;color:var(--muted);margin-top:6px">${t("bk.phoneHint")}</p>
+      </div>
       <div class="note">${icon("info")}
         <span>${t("bk.note")}</span>
       </div>
@@ -6561,6 +6828,13 @@ function confirmBooking() {
     toast(t("bk.pickSlotErr"), "err");
     return;
   }
+  const phoneEl = $("#bkPhone");
+  const phone = phoneEl ? String(phoneEl.value || "").trim() : "";
+  if (waNumber(phone).length < 10) {
+    toast(t("bk.phoneBad"), "err");
+    if (phoneEl) phoneEl.focus();
+    return;
+  }
 
   const tch = Data.getUser(bookingState.teacherId);
   if (!tch || !canSeeTeacher(tch, user)) {
@@ -6591,8 +6865,10 @@ function confirmBooking() {
     title: course.title,
     at,
     duration: 60,
-    status: "upcoming",
+    // القواعد بتطلب إنشاء الحجز بحالة pending
+    status: "pending",
     slot: bookingState.slot,
+    phone: phone,
   });
 
   openModal(`<h3>${t("bk.sent")}</h3>
@@ -7278,6 +7554,61 @@ async function changePassword() {
     await this._auth.signInWithEmailAndPassword(String(email || '').trim(), String(pass || ''));
     await this._bootstrap();
   };
+  // نسخة الجلسة اللي الطالب بيقراها من غير تسجيل دخول:
+  // sessions/<bookingId> للجلسة نفسها، وstudentSessions/<رقم العملية> للستة
+  Sync.pushSession = async function (b) {
+    if (!this.enabled || !this._fs || !b || !b.id) return;
+    try {
+      const tch = Data.getUser(b.teacherId);
+      const payload = {
+        at: b.at || "",
+        duration: Number(b.duration) || 60,
+        title: b.title || "",
+        teacherName: (tch && tch.name) || "",
+        meetLink: b.meetLink || "",
+        status: b.status || "pending",
+        updatedAt: new Date().toISOString(),
+      };
+      await this._fs.doc("sessions/" + b.id).set(payload, { merge: true });
+      const owner = b.userId ? Data.getUser(b.userId) : null;
+      const ref = Data.studentRef(b.userId, (owner && owner.email) || "");
+      if (ref) {
+        const items = {};
+        items[b.id] = payload;
+        await this._fs
+          .doc("studentSessions/" + ref)
+          .set({ items: items, updatedAt: payload.updatedAt }, { merge: true });
+      }
+    } catch (err) {
+      console.warn("session push:", err);
+    }
+  };
+  Sync.readSession = async function (id) {
+    if (!this.enabled || !this._fs || !id) return null;
+    try {
+      const snap = await this._fs.doc("sessions/" + id).get();
+      if (!snap.exists) return null;
+      return Object.assign({ id: id }, snap.data() || {});
+    } catch (err) {
+      console.warn("session read:", err);
+      return null;
+    }
+  };
+  Sync.readSessions = async function (ref) {
+    if (!this.enabled || !this._fs || !ref) return [];
+    try {
+      const snap = await this._fs.doc("studentSessions/" + ref).get();
+      if (!snap.exists) return [];
+      const items = (snap.data() || {}).items || {};
+      return Object.keys(items).map((k) =>
+        Object.assign({ id: k }, items[k] || {}),
+      );
+    } catch (err) {
+      console.warn("sessions read:", err);
+      return [];
+    }
+  };
+
   // دور الحساب من staff/<auth uid>: المصدر اللي بيحدد مين أدمن ومين مدرس
   Sync.staffRole = async function () {
     try {
