@@ -42,9 +42,16 @@ const I18N = {
     "ad.guest": "زائر",
     "ad.guestsNote": "منهم {n} دفعوا أو حجزوا من غير حساب — ظاهرين بعلامة زائر.",
     "ad.bkCount": "حجز",
-    "ad.guestDelBody": "الطالب ده مش مسجل حساب، دفع/حجز بس. هيتشال من قايمة الطلاب، والدفعات والحجوزات بتفضل في السجلات زي ما هي.",
-    "ad.guestDelBtn": "إخفاء من القايمة",
-    "ad.guestDelDone": "تم إخفاء الطالب من القايمة",
+    "ad.purgeBody1": "هيتم حذف كل حاجة تخص ",
+    "ad.purgeBody2": " نهائيًا، ومش هيفضل له أي أثر في المنصة:",
+    "ad.purgePayments": "{n} دفعة",
+    "ad.purgeBookings": "{n} حجز",
+    "ad.purgeResults": "{n} نتيجة",
+    "ad.purgeAccount": "حساب الطالب نفسه",
+    "ad.purgeNothing": "مفيش سجلات مرتبطة بيه غير السطر اللي في القايمة.",
+    "ad.purgeNote": "مش هيقدر يدخل تاني، والحذف مينفعش يترجع.",
+    "ad.purgeBtn": "احذف كل حاجة",
+    "ad.purgeDone": "اتحذف كل حاجة تخص الطالب",
     "ad.delStudent": "حذف",
     "ad.delStudentTitle": "حذف الطالب",
     "ad.delStudentBody1": "هيتم حذف ",
@@ -653,9 +660,16 @@ const I18N = {
     "ad.guest": "guest",
     "ad.guestsNote": "{n} of them paid or booked without an account. They are marked guest.",
     "ad.bkCount": "booking",
-    "ad.guestDelBody": "This student has no account, only a payment or a booking. Removing them hides the row; the payments and bookings stay in the records.",
-    "ad.guestDelBtn": "Hide from list",
-    "ad.guestDelDone": "Student hidden from the list",
+    "ad.purgeBody1": "This permanently removes everything belonging to ",
+    "ad.purgeBody2": " from the platform:",
+    "ad.purgePayments": "{n} payment(s)",
+    "ad.purgeBookings": "{n} booking(s)",
+    "ad.purgeResults": "{n} result(s)",
+    "ad.purgeAccount": "the student account itself",
+    "ad.purgeNothing": "No records are linked to them apart from this row in the list.",
+    "ad.purgeNote": "They will not be able to sign in again, and this cannot be undone.",
+    "ad.purgeBtn": "Delete everything",
+    "ad.purgeDone": "Everything for this student was deleted",
     "ad.delStudent": "Delete",
     "ad.delStudentTitle": "Delete student",
     "ad.delStudentBody1": "This permanently removes ",
@@ -1627,6 +1641,66 @@ const Data = {
     const db = this._load();
     db.users = db.users.filter((u) => u.id !== id);
     this._save();
+  },
+  // كل السجلات اللي بتخص الطالب ده: الدفعات بمفاتيحه، والحجوزات، والنتائج، وحسابه
+  studentFootprint(row) {
+    const db = this._load();
+    const uid = row && row.userId ? String(row.userId) : "";
+    const mail = String((row && row.email) || "").trim().toLowerCase();
+    const tel = String((row && row.phone) || "").replace(/\D+/g, "");
+    const isMe = (x) => {
+      if (!x) return false;
+      if (uid && (x.userId === uid || x.id === uid)) return true;
+      if (mail && String(x.userEmail || x.email || "").trim().toLowerCase() === mail)
+        return true;
+      if (tel && String(x.phone || "").replace(/\D+/g, "") === tel) return true;
+      return false;
+    };
+    const payments = (db.payments || []).filter(isMe);
+    const bookingIds = {};
+    payments.forEach((p) => {
+      if (p && p.bookingId) bookingIds[p.bookingId] = true;
+    });
+    const bookings = (db.bookings || []).filter(
+      (b) => isMe(b) || (b && b.id && bookingIds[b.id]),
+    );
+    const results = (db.results || []).filter(isMe);
+    const users = (db.users || []).filter(
+      (u) => isMe(u) && (u.role === "student" || (uid && u.id === uid)),
+    );
+    return { payments: payments, bookings: bookings, results: results, users: users };
+  },
+  // حذف كامل: مش إخفاء. مفيش أي سجل بيفضل للطالب ده
+  purgeStudent(row) {
+    const f = this.studentFootprint(row);
+    const db = this._load();
+    const idMap = (list) => {
+      const m = {};
+      list.forEach((x) => {
+        if (x && x.id) m[x.id] = true;
+      });
+      return m;
+    };
+    const pIds = idMap(f.payments);
+    const bIds = idMap(f.bookings);
+    const rIds = idMap(f.results);
+    const uIds = idMap(f.users);
+    db.payments = (db.payments || []).filter((x) => !pIds[x.id]);
+    db.bookings = (db.bookings || []).filter((x) => !bIds[x.id]);
+    db.results = (db.results || []).filter((x) => !rIds[x.id]);
+    db.users = (db.users || []).filter((x) => !uIds[x.id]);
+    const keys = studentRowKeys(row || {});
+    const hidden = (db.settings && db.settings.hiddenStudents) || [];
+    if (hidden.length) {
+      db.settings.hiddenStudents = hidden.filter((k) => keys.indexOf(k) === -1);
+    }
+    this._save();
+    return {
+      payments: f.payments.length,
+      bookings: f.bookings.length,
+      results: f.results.length,
+      users: f.users.length,
+    };
   },
 
   /* --- الدورات --- */
@@ -4099,12 +4173,15 @@ function studentContact(userId, fallbackEmail) {
   if (p) return { name: p.userName || "", email: p.userEmail || "" };
   return { name: "", email: "" };
 }
-// اللي اتشال من قايمة الأدمن مايظهرش للمدرس كمان
-function studentIsHidden(userId, email) {
-  const hidden = Data.getSettings().hiddenStudents || [];
-  return studentRowKeys({ userId: userId, email: email }).some(
-    (k) => hidden.indexOf(k) > -1,
-  );
+// اسم يتعرف بيه الطالب دايمًا: الحساب، ثم الدفعة، وإلا رقم مختصر من الحجز أو المستخدم
+function studentLabel(userId, fallbackEmail, fallbackId) {
+  const c = studentContact(userId, fallbackEmail);
+  if (c.name) return c.name;
+  const short = String(userId || fallbackId || "")
+    .replace(/^u-/, "")
+    .replace(/^bk-/, "")
+    .slice(0, 7);
+  return short ? t("ad.guest") + " · " + short : t("ad.guest");
 }
 
 function bookingRoom(b) {
@@ -4639,11 +4716,11 @@ function sessionsCardHTML(user) {
       rows.length
         ? rows
             .map((b) => {
-              const st = Data.getUser(b.userId);
+              const who = studentLabel(b.userId, "", b.id);
               return `<div class="list-row">
         <div class="avatar avatar--sm" style="background:var(--tint-blue);color:var(--blue)">${icon("video")}</div>
         <div class="list-row__main">
-          <b>${esc(st ? st.name : t("role.student"))} — ${esc(b.title)}</b>
+          <b>${esc(who)} — ${esc(b.title)}</b>
           <span>${fmtDate(b.at)} • ${fmtTime(b.at)}</span>
         </div>
         <div class="list-row__side" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
@@ -4936,15 +5013,15 @@ function teacherStudents(user) {
       const c = studentContact(id, "");
       return {
         id: id,
-        name: c.name || t("ad.guest"),
+        name: studentLabel(id, ""),
         email: c.email || "",
         guest: !acc,
+        anon: !c.name,
         status: acc ? acc.status || "active" : "guest",
         sessions: seen[id],
       };
     })
     .filter((row) => {
-      if (studentIsHidden(row.id, row.email)) return false;
       if (row.guest) return true;
       return row.status !== "pending" && row.status !== "rejected";
     })
@@ -4965,7 +5042,7 @@ function teacherStudentsCardHTML(list) {
                   (row) => `
             <tr>
               <td data-l="${t("f.student")}"><b>${esc(row.name)}</b>${
-                row.guest
+                row.guest && !row.anon
                   ? ` <span class="badge badge--orange">${t("ad.guest")}</span>`
                   : ""
               }</td>
@@ -5096,11 +5173,11 @@ function renderTeacher() {
           week.length
             ? week
                 .map((b) => {
-                  const st = Data.getUser(b.userId);
+                  const who = studentLabel(b.userId, "", b.id);
                   return `<div class="list-row">
             <div class="avatar avatar--sm" style="background:var(--tint-blue);color:var(--blue)">${icon("calendar")}</div>
             <div class="list-row__main">
-              <b>${esc(st ? st.name : t("role.student"))} — ${esc(b.title || "")}</b>
+              <b>${esc(who)} — ${esc(b.title || "")}</b>
               <span>${fmtDate(b.at)} • ${fmtTime(b.at)}${b.slot ? " • " + timeLabel(b.slot) : ""}</span>
             </div>
             <div class="list-row__side" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
@@ -5122,10 +5199,10 @@ function renderTeacher() {
           ? bookings
               .slice(0, 4)
               .map((b) => {
-                const st = Data.getUser(b.userId);
+                const who = studentLabel(b.userId, "", b.id);
                 return `<div class="list-row">
-          <div class="avatar avatar--sm">${initials(st ? st.name : t("role.student"))}</div>
-          <div class="list-row__main"><b>${esc(st ? st.name : t("role.student"))}</b><span>${fmtDate(b.at)} • ${fmtTime(b.at)}</span></div>
+          <div class="avatar avatar--sm">${initials(who.replace(t("ad.guest") + " · ", ""))}</div>
+          <div class="list-row__main"><b>${esc(who)}</b><span>${fmtDate(b.at)} • ${fmtTime(b.at)}</span></div>
           <div class="list-row__side"><span class="badge badge--blue">${t("common.confirmed")}</span></div>
         </div>`;
               })
@@ -5322,12 +5399,8 @@ function studentRowKeys(row) {
 }
 
 // قايمة الطلاب في الأدمن = الحسابات المسجّلة + كل اللي دفع أو حجز من غير حساب.
-// الزوار بيتجمعوا على userId أو الإيميل، واللي اتشال بيتسجل في settings.hiddenStudents.
+// الزوار بيتجمعوا على userId أو الإيميل. الحذف بقى حذف كامل، مش إخفاء.
 function adminStudentRows() {
-  const hidden = {};
-  (Data.getSettings().hiddenStudents || []).forEach((k) => {
-    hidden[k] = true;
-  });
   const norm = (v) => String(v || "").trim().toLowerCase();
   const rows = [];
   const find = (userId, email) =>
@@ -5367,7 +5440,8 @@ function adminStudentRows() {
         kind: "guest",
         id: "",
         userId: p.userId || "",
-        name: p.userName || t("ad.guest"),
+        anon: !(p.userName || studentContact(p.userId, p.userEmail).name),
+        name: p.userName || studentLabel(p.userId, p.userEmail),
         email: p.userEmail || "",
         phone: "",
         status: "guest",
@@ -5391,7 +5465,8 @@ function adminStudentRows() {
         kind: "guest",
         id: "",
         userId: b.userId,
-        name: t("ad.guest"),
+        name: studentLabel(b.userId, "", b.id),
+        anon: true,
         email: "",
         phone: "",
         status: "guest",
@@ -5402,8 +5477,8 @@ function adminStudentRows() {
     if (b.status !== "cancelled" && b.status !== "rejected") row.sessions += 1;
   });
 
-  // 4) اللي اتشال مايظهرش تاني
-  const out = rows.filter((r) => !studentRowKeys(r).some((k) => hidden[k]));
+  // 4) تجهيز الصفوف وترتيبها
+  const out = rows.slice();
   out.forEach((r) => {
     if (r.kind === "guest")
       r.id = "g:" + encodeURIComponent(r.userId || norm(r.email) || r.name);
@@ -5645,7 +5720,7 @@ function renderAdmin() {
         <tbody>${studentRows.length ? studentRows.map((r) => `
           <tr>
             <td data-l="${t("f.student")}"><b>${esc(r.name)}</b>${
-              r.kind === "guest"
+              r.kind === "guest" && !r.anon
                 ? ` <span class="badge badge--orange">${t("ad.guest")}</span>`
                 : ""
             }${
@@ -6013,35 +6088,35 @@ function doReject(id) {
 function askDeleteStudent(id) {
   const row = adminStudentRows().find((r) => r.id === id);
   if (!row) return;
-  const guest = row.kind === "guest";
+  // بنعدّ اللي هيتحذف قبل ما نسأل، عشان الشاشة تقول بالظبط إيه اللي هيروح
+  const f = Data.studentFootprint(row);
+  const lines = [];
+  if (f.payments.length)
+    lines.push(t("ad.purgePayments", { n: f.payments.length }));
+  if (f.bookings.length)
+    lines.push(t("ad.purgeBookings", { n: f.bookings.length }));
+  if (f.results.length)
+    lines.push(t("ad.purgeResults", { n: f.results.length }));
+  if (f.users.length) lines.push(t("ad.purgeAccount"));
+  const list = lines.length
+    ? `<ul style="margin:10px 0 0;padding:0;list-style:none;font-size:13px;line-height:1.8">${lines.map((x) => `<li>• ${esc(x)}</li>`).join("")}</ul>`
+    : `<p style="margin:10px 0 0;font-size:12.5px;color:var(--muted)">${t("ad.purgeNothing")}</p>`;
   openModal(`<h3>${t("ad.delStudentTitle")}</h3>
-    <p>${
-      guest
-        ? t("ad.guestDelBody")
-        : t("ad.delStudentBody1") +
-          "<b>" +
-          esc(row.name) +
-          "</b>" +
-          t("ad.delStudentBody2")
-    }</p>
-    <p style="margin-top:8px;font-size:12.5px;color:var(--muted)" dir="ltr">${esc(row.email || row.phone || "")}</p>
+    <p>${t("ad.purgeBody1")}<b>${esc(row.name)}</b>${t("ad.purgeBody2")}</p>
+    ${list}
+    <p style="margin-top:10px;font-size:12.5px;font-weight:700;color:#b42318">${t("ad.purgeNote")}</p>
+    <p style="margin-top:6px;font-size:12px;color:var(--muted)" dir="ltr">${esc(row.email || row.phone || "")}</p>
     <div class="modal__actions">
-      <button class="btn btn--danger" onclick="doDeleteStudent('${esc(id)}')">${guest ? t("ad.guestDelBtn") : t("ad.delStudentBtn")}</button>
+      <button class="btn btn--danger" onclick="doDeleteStudent('${esc(id)}')">${t("ad.purgeBtn")}</button>
       <button class="btn btn--outline" onclick="closeModal()">${t("common.cancel")}</button>
     </div>`);
 }
 function doDeleteStudent(id) {
   const row = adminStudentRows().find((r) => r.id === id);
   if (!row) return;
-  // بنسجّل مفاتيحه قبل الحذف، عشان مايرجعش يظهر كزائر من الدفعات
-  const keys = studentRowKeys(row);
-  if (row.kind === "account" && row.userId) Data.deleteUser(row.userId);
-  const hidden = (Data.getSettings().hiddenStudents || []).concat(keys);
-  Data.saveSettings({
-    hiddenStudents: hidden.filter((k, i) => k && hidden.indexOf(k) === i),
-  });
+  Data.purgeStudent(row);
   closeModal();
-  toast(row.kind === "guest" ? t("ad.guestDelDone") : t("ad.delStudentDone"));
+  toast(t("ad.purgeDone"));
   const me = Data.currentUser();
   if (me && me.role === "teacher") renderTeacher();
   else renderAdmin();
