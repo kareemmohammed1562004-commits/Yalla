@@ -53,6 +53,9 @@ const I18N = {
     "ad.purgeBtn": "احذف كل حاجة",
     "ad.purgeDone": "اتحذف كل حاجة تخص الطالب",
     "ad.purgeProtected": "مش مسموح تحذف حسابك أو حساب مدرس",
+    "ad.purgeRefs": "{n} مفتاح دخول (رقم عملية)",
+    "ad.purgeRefsFailTitle": "اتحذف من القايمة، بس مفتاح الدخول لسه موجود",
+    "ad.purgeRefsFail": "مقدرتش أحذف {n} مفتاح دخول من السيرفر، فالطالب ممكن يدخل تاني برقم العملية. جرّب تحذفه تاني، ولو المشكلة فضلت يبقى صلاحية الحذف على مفاتيح الدخول ناقصة.",
     "ad.delStudent": "حذف",
     "ad.delStudentTitle": "حذف الطالب",
     "ad.delStudentBody1": "هيتم حذف ",
@@ -680,6 +683,9 @@ const I18N = {
     "ad.purgeBtn": "Delete everything",
     "ad.purgeDone": "Everything for this student was deleted",
     "ad.purgeProtected": "You cannot delete your own account or a teacher account",
+    "ad.purgeRefs": "{n} sign-in key(s) (payment reference)",
+    "ad.purgeRefsFailTitle": "Removed from the list, but the sign-in key is still there",
+    "ad.purgeRefsFail": "I could not delete {n} sign-in key(s) on the server, so the student may still sign in with the payment reference. Try deleting again; if it keeps failing, the delete permission on refs is missing.",
     "ad.delStudent": "Delete",
     "ad.delStudentTitle": "Delete student",
     "ad.delStudentBody1": "This permanently removes ",
@@ -6440,6 +6446,10 @@ function askDeleteStudent(id) {
     lines.push(t("ad.purgeBookings", { n: f.bookings.length }));
   if (f.results.length)
     lines.push(t("ad.purgeResults", { n: f.results.length }));
+  const refKeys = (f.payments || [])
+    .map((p) => Data.normRef(p.reference))
+    .filter((r, i, a) => r && a.indexOf(r) === i);
+  if (refKeys.length) lines.push(t("ad.purgeRefs", { n: refKeys.length }));
   if (f.users.length) lines.push(t("ad.purgeAccount"));
   const list = lines.length
     ? `<ul style="margin:10px 0 0;padding:0;list-style:none;font-size:13px;line-height:1.8">${lines.map((x) => `<li>• ${esc(x)}</li>`).join("")}</ul>`
@@ -6454,7 +6464,7 @@ function askDeleteStudent(id) {
       <button class="btn btn--outline" onclick="closeModal()">${t("common.cancel")}</button>
     </div>`);
 }
-function doDeleteStudent(id) {
+async function doDeleteStudent(id) {
   const row = adminStudentRows().find((r) => r.id === id);
   if (!row) return;
   if (isProtectedRow(row)) {
@@ -6462,6 +6472,9 @@ function doDeleteStudent(id) {
     toast(t("ad.purgeProtected"), "err");
     return;
   }
+  // مفاتيح الدخول لازم تتقري قبل الحذف، لأن الدفعات نفسها بتتشال
+  const f = Data.studentFootprint(row);
+  const refs = (f.payments || []).map((p) => p.reference).filter(Boolean);
   const gone = Data.purgeStudent(row);
   if (gone && gone.refused) {
     closeModal();
@@ -6469,10 +6482,29 @@ function doDeleteStudent(id) {
     return;
   }
   closeModal();
-  toast(t("ad.purgeDone"));
+  // refs/<رقم العملية> هو اللي بيفتح للطالب، وبيتشال من السيرفر هنا
+  let res = { skipped: true, deleted: 0, failed: [], error: "" };
+  try {
+    res = await Sync.purgeRefs(refs);
+  } catch (e) {
+    res = {
+      skipped: false,
+      deleted: 0,
+      failed: refs,
+      error: (e && (e.code || e.message)) || "error",
+    };
+  }
   const me = Data.currentUser();
   if (me && me.role === "teacher") renderTeacher();
   else renderAdmin();
+  if (res && !res.skipped && res.failed && res.failed.length) {
+    openModal(`<h3>${t("ad.purgeRefsFailTitle")}</h3>
+      <p>${t("ad.purgeRefsFail", { n: res.failed.length })}</p>
+      <p style="margin-top:8px;font-size:12px;color:var(--muted)" dir="ltr">${esc(res.error || "")}</p>
+      <div class="modal__actions"><button class="btn btn--outline" onclick="closeModal()">${t("common.done")}</button></div>`);
+    return;
+  }
+  toast(t("ad.purgeDone"));
 }
 
 /* ============================================================
@@ -7607,6 +7639,35 @@ async function changePassword() {
       console.warn("sessions read:", err);
       return [];
     }
+  };
+
+  // مفتاح دخول الطالب: refs/<reference> — بيتشال مع الحذف النهائي
+  Sync.purgeRefs = async function (refs) {
+    const list = (refs || [])
+      .map((r) => Data.normRef(r))
+      .filter((r, i, a) => r && a.indexOf(r) === i);
+    if (!list.length) return { skipped: true, deleted: 0, failed: [], error: "" };
+    if (!this.enabled || !this._fs || !this._auth || !this._auth.currentUser)
+      return { skipped: true, deleted: 0, failed: [], error: "" };
+    let deleted = 0;
+    let error = "";
+    const failed = [];
+    await Promise.all(
+      list.map((r) =>
+        this._fs
+          .doc("refs/" + r)
+          .delete()
+          .then(() => {
+            deleted += 1;
+          })
+          .catch((e) => {
+            failed.push(r);
+            if (!error) error = (e && (e.code || e.message)) || "error";
+            console.warn("refs delete:", r, e);
+          }),
+      ),
+    );
+    return { skipped: false, deleted: deleted, failed: failed, error: error };
   };
 
   // دور الحساب من staff/<auth uid>: المصدر اللي بيحدد مين أدمن ومين مدرس
