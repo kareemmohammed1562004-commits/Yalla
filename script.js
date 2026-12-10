@@ -52,6 +52,7 @@ const I18N = {
     "ad.purgeNote": "مش هيقدر يدخل تاني، والحذف مينفعش يترجع.",
     "ad.purgeBtn": "احذف كل حاجة",
     "ad.purgeDone": "اتحذف كل حاجة تخص الطالب",
+    "ad.purgeProtected": "مش مسموح تحذف حسابك أو حساب مدرس",
     "ad.delStudent": "حذف",
     "ad.delStudentTitle": "حذف الطالب",
     "ad.delStudentBody1": "هيتم حذف ",
@@ -670,6 +671,7 @@ const I18N = {
     "ad.purgeNote": "They will not be able to sign in again, and this cannot be undone.",
     "ad.purgeBtn": "Delete everything",
     "ad.purgeDone": "Everything for this student was deleted",
+    "ad.purgeProtected": "You cannot delete your own account or a teacher account",
     "ad.delStudent": "Delete",
     "ad.delStudentTitle": "Delete student",
     "ad.delStudentBody1": "This permanently removes ",
@@ -1665,13 +1667,23 @@ const Data = {
       (b) => isMe(b) || (b && b.id && bookingIds[b.id]),
     );
     const results = (db.results || []).filter(isMe);
-    const users = (db.users || []).filter(
-      (u) => isMe(u) && (u.role === "student" || (uid && u.id === uid)),
-    );
+    // سجل الحساب بيتشال بس لو طالب، ومش لو حساب محمي (أدمن/مدرس/اللي داخل)
+    const prot = protectedAccounts();
+    const users = (db.users || []).filter((u) => {
+      if (!isMe(u)) return false;
+      if (u.role !== "student") return false;
+      if (u.id && prot.ids[String(u.id)]) return false;
+      const m = String(u.email || "").trim().toLowerCase();
+      if (m && prot.mails[m]) return false;
+      return true;
+    });
     return { payments: payments, bookings: bookings, results: results, users: users };
   },
   // حذف كامل: مش إخفاء. مفيش أي سجل بيفضل للطالب ده
   purgeStudent(row) {
+    if (isProtectedRow(row)) {
+      return { refused: true, payments: 0, bookings: 0, results: 0, users: 0 };
+    }
     const f = this.studentFootprint(row);
     const db = this._load();
     const idMap = (list) => {
@@ -1990,7 +2002,21 @@ const Data = {
   currentUser() {
     const s = this.getSession();
     if (!s) return null;
-    return this.getUser(s.id);
+    const u = this.getUser(s.id);
+    if (u) return u;
+    // سجل الحساب مش موجود (اتشال بالغلط مثلًا). الأدمن والمدرس بيكملوا ببيانات
+    // الجلسة عشان اللوحة تفتح عادي، من غير أي رسالة خطأ ومن غير ما نعمل سجل جديد.
+    if (s.role === "admin" || s.role === "teacher") {
+      return {
+        id: s.id,
+        role: s.role,
+        name: s.name || "",
+        email: s.email || "",
+        status: "active",
+        sessionOnly: true,
+      };
+    }
+    return null;
   },
 };
 
@@ -3706,7 +3732,23 @@ $("#loginForm").addEventListener("submit", async (e) => {
       console.warn("login account", err);
     }
   }
-  const user = Data.getUserByEmail(email);
+  let user = Data.getUserByEmail(email);
+  if (!user && Sync.enabled) {
+    // مفيش سجل في users، بس ممكن صلاحيته في staff لسه موجودة:
+    // بندخله بجلسة من غير ما نعمل سجل جديد، بدل ما نطلعه برسالة خطأ
+    const role = await Sync.staffRole();
+    if (role === "admin" || role === "teacher") {
+      const uid = (Sync._auth && Sync._auth.currentUser && Sync._auth.currentUser.uid) || "";
+      user = {
+        id: uid ? "auth-" + uid : "auth-" + email,
+        name: email.split("@")[0],
+        email: email,
+        role: role,
+        status: "active",
+        sessionOnly: true,
+      };
+    }
+  }
   if (!user) {
     toast(Sync.enabled ? t("login.noRecord") : t("login.badCreds"), "err");
     return;
@@ -5022,6 +5064,7 @@ function teacherStudents(user) {
       };
     })
     .filter((row) => {
+      if (isProtectedRef(row.id, row.email)) return false;
       if (row.guest) return true;
       return row.status !== "pending" && row.status !== "rejected";
     })
@@ -5398,6 +5441,37 @@ function studentRowKeys(row) {
   return keys;
 }
 
+// الحسابات المحمية: الأدمن والمدرسين، وحساب اللي داخل دلوقتي.
+// دي مبتظهرش في قايمة الطلاب ومبتتمسحش أبدًا.
+function protectedAccounts() {
+  const out = { ids: {}, mails: {} };
+  const add = (u) => {
+    if (!u) return;
+    if (u.id) out.ids[String(u.id)] = true;
+    const m = String(u.email || "").trim().toLowerCase();
+    if (m) out.mails[m] = true;
+  };
+  Data.getUsers().forEach((u) => {
+    if (u.role === "admin" || u.role === "teacher") add(u);
+  });
+  add(Data.currentUser());
+  return out;
+}
+
+function isProtectedRef(userId, email) {
+  const prot = protectedAccounts();
+  if (userId && prot.ids[String(userId)]) return true;
+  const m = String(email || "").trim().toLowerCase();
+  if (m && prot.mails[m]) return true;
+  return false;
+}
+
+function isProtectedRow(row) {
+  if (!row) return false;
+  if (isProtectedRef(row.userId, row.email)) return true;
+  return isProtectedRef(row.id, "");
+}
+
 // قايمة الطلاب في الأدمن = الحسابات المسجّلة + كل اللي دفع أو حجز من غير حساب.
 // الزوار بيتجمعوا على userId أو الإيميل. الحذف بقى حذف كامل، مش إخفاء.
 function adminStudentRows() {
@@ -5416,7 +5490,7 @@ function adminStudentRows() {
 
   // 1) الحسابات
   Data.getUsers()
-    .filter((u) => u.role === "student")
+    .filter((u) => u.role === "student" && !isProtectedRef(u.id, u.email))
     .forEach((u) =>
       add({
         kind: "account",
@@ -5434,6 +5508,8 @@ function adminStudentRows() {
 
   // 2) الدفعات: هي اللي فيها اسم الزائر وإيمهيله
   Data.getPayments().forEach((p) => {
+    // دفعات الأدمن أو المدرس مش بتعمل صف طالب أصلًا
+    if (isProtectedRef(p.userId, p.userEmail)) return;
     let row = find(p.userId, p.userEmail);
     if (!row)
       row = add({
@@ -5459,6 +5535,7 @@ function adminStudentRows() {
   // 3) الحجوزات: عدد الجلسات، وأي حجز من غير حساب بيظهر كمان
   Data.getBookings().forEach((b) => {
     if (!b.userId) return;
+    if (isProtectedRef(b.userId, "")) return;
     let row = find(b.userId, "");
     if (!row)
       row = add({
@@ -6088,6 +6165,10 @@ function doReject(id) {
 function askDeleteStudent(id) {
   const row = adminStudentRows().find((r) => r.id === id);
   if (!row) return;
+  if (isProtectedRow(row)) {
+    toast(t("ad.purgeProtected"), "err");
+    return;
+  }
   // بنعدّ اللي هيتحذف قبل ما نسأل، عشان الشاشة تقول بالظبط إيه اللي هيروح
   const f = Data.studentFootprint(row);
   const lines = [];
@@ -6114,7 +6195,17 @@ function askDeleteStudent(id) {
 function doDeleteStudent(id) {
   const row = adminStudentRows().find((r) => r.id === id);
   if (!row) return;
-  Data.purgeStudent(row);
+  if (isProtectedRow(row)) {
+    closeModal();
+    toast(t("ad.purgeProtected"), "err");
+    return;
+  }
+  const gone = Data.purgeStudent(row);
+  if (gone && gone.refused) {
+    closeModal();
+    toast(t("ad.purgeProtected"), "err");
+    return;
+  }
   closeModal();
   toast(t("ad.purgeDone"));
   const me = Data.currentUser();
@@ -7186,6 +7277,18 @@ async function changePassword() {
     this._auth = this._auth || firebase.auth();
     await this._auth.signInWithEmailAndPassword(String(email || '').trim(), String(pass || ''));
     await this._bootstrap();
+  };
+  // دور الحساب من staff/<auth uid>: المصدر اللي بيحدد مين أدمن ومين مدرس
+  Sync.staffRole = async function () {
+    try {
+      const u = this._auth && this._auth.currentUser;
+      if (!u || !this._fs) return '';
+      const st = await this._fs.doc('staff/' + u.uid).get();
+      return st.exists ? String((st.data() || {}).role || '') : '';
+    } catch (e) {
+      console.warn('staff role', e);
+      return '';
+    }
   };
   Sync.authSignOut = function () {
     unsubAll();
