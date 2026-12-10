@@ -385,6 +385,19 @@ const I18N = {
     "bk.phoneBad": "اكتب رقم صحيح (أرقام بس)",
     "td.waSend": "واتساب",
     "td.waNoPhone": "مفيش رقم محفوظ — واتساب هيسألك تختار الرقم",
+    "td.waNoPhoneHint": "واتساب هيفتح وتختار جهة الاتصال",
+    "td.phoneAdd": "ضيف رقم",
+    "td.phoneEdit": "رقم الطالب",
+    "td.phoneTitle": "رقم واتساب الطالب",
+    "td.phoneBody": "الرقم ده هو اللي زرار واتساب هيبعت عليه الجلسة.",
+    "td.phoneLabel": "رقم الموبايل",
+    "td.phoneSave": "حفظ الرقم",
+    "td.phoneBad": "الرقم لازم يكون بين ٨ و١٥ رقم",
+    "td.phoneSaved": "الرقم اتسجل",
+    "td.phoneCleared": "الرقم اتشال",
+    "q.phone": "رقم الواتساب",
+    "q.phoneHint": "عشان رابط الجلسة يوصلك على واتساب (اختياري)",
+    "q.phoneBad": "الرقم لازم يكون بين ٨ و١٥ رقم",
     "wa.intro": "جلسة إنجليزي مع يلا — ",
     "wa.link": "رابط الجلسة:",
     "st.noUpcoming": "مفيش مواعيد قادمة",
@@ -1028,6 +1041,19 @@ const I18N = {
     "bk.phoneBad": "Enter a valid number (digits only)",
     "td.waSend": "WhatsApp",
     "td.waNoPhone": "No number saved, WhatsApp will ask you to pick a contact",
+    "td.waNoPhoneHint": "WhatsApp opens and you pick the contact",
+    "td.phoneAdd": "Add number",
+    "td.phoneEdit": "Student number",
+    "td.phoneTitle": "Student WhatsApp number",
+    "td.phoneBody": "The WhatsApp button sends the session to this number.",
+    "td.phoneLabel": "Phone number",
+    "td.phoneSave": "Save number",
+    "td.phoneBad": "The number must be 8 to 15 digits",
+    "td.phoneSaved": "Number saved",
+    "td.phoneCleared": "Number removed",
+    "q.phone": "WhatsApp number",
+    "q.phoneHint": "So the session link reaches you on WhatsApp (optional)",
+    "q.phoneBad": "The number must be 8 to 15 digits",
     "wa.intro": "English session with Yalla — ",
     "wa.link": "Session link:",
     "st.noUpcoming": "No upcoming lessons",
@@ -3695,6 +3721,11 @@ function codeEntryHTML() {
         <label for="cRef">${t("q.code")}</label>
         <input class="input" id="cRef" type="text" placeholder="${t("q.codePh")}" dir="ltr" style="text-align:left">
       </div>
+      <div class="field">
+        <label for="cPhone">${t("q.phone")}</label>
+        <input class="input" id="cPhone" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:left">
+        <p style="font-size:11.5px;color:var(--muted);margin-top:6px">${t("q.phoneHint")}</p>
+      </div>
       <button class="btn btn--blue btn--block" onclick="codeSubmit()">${t("q.submit")}</button>
     </div>
   </div>`;
@@ -3716,6 +3747,12 @@ function codeSubmit() {
     toast(t("q.badEmail"), "err");
     return;
   }
+  const phoneEl = $("#cPhone");
+  const digits = String((phoneEl && phoneEl.value) || "").replace(/\D+/g, "");
+  if (digits && (digits.length < 8 || digits.length > 15)) {
+    toast(t("q.phoneBad"), "err");
+    return;
+  }
   const r = Data.useReference(email, ref);
   if (!r.ok) {
     const key =
@@ -3727,6 +3764,10 @@ function codeSubmit() {
       }[r.reason] || "q.refMissing";
     toast(t(key), "err");
     return;
+  }
+  if (digits) {
+    r.user.phone = digits;
+    saveStudentPhone(r.user, ref, digits);
   }
   Data.setSession(r.user, true);
   toast(t("q.welcome") + r.user.name, "ok");
@@ -4630,7 +4671,113 @@ function sessionShareBtnHTML(b) {
   const href = num
     ? "https://wa.me/" + num + "?text=" + encodeURIComponent(text)
     : "https://wa.me/?text=" + encodeURIComponent(text);
-  return `<a class="btn btn--soft btn--sm" style="white-space:nowrap" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(num ? t("td.waSend") : t("td.waNoPhone"))}">${t("td.waSend")}</a>`;
+  const me = Data.currentUser();
+  const canEdit = !!(me && (me.role === "teacher" || me.role === "admin"));
+  const phoneLink = canEdit
+    ? `<a href="javascript:void(0)" onclick="askBookingPhone('${esc(b.id)}')" title="${esc(t("td.phoneEdit"))}" style="font-size:11.5px;font-weight:700;color:var(--blue);text-decoration:underline;white-space:nowrap;direction:ltr">${num ? esc(b.phone) : t("td.phoneAdd")}</a>`
+    : "";
+  const hint = num
+    ? ""
+    : `<div style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.6">${t("td.waNoPhoneHint")}</div>`;
+  return `<span style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap"><a class="btn btn--soft btn--sm" style="white-space:nowrap" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(num ? t("td.waSend") : t("td.waNoPhone"))}">${t("td.waSend")}</a>${phoneLink}</span>${hint}`;
+}
+
+// رقم الطالب على الحجز: المدرس بيكتبه أو بيعدّله، والزرار بيبعت عليه
+function askBookingPhone(id) {
+  const b = Data.getBookings().find((x) => x.id === id);
+  if (!b) return;
+  openModal(`<h3>${t("td.phoneTitle")}</h3>
+    <p style="font-size:12.5px;color:var(--muted)">${t("td.phoneBody")}</p>
+    <div class="field" style="margin-top:14px">
+      <label for="bkPhone">${t("td.phoneLabel")}</label>
+      <input class="input" id="bkPhone" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" value="${esc(b.phone || "")}" placeholder="01xxxxxxxxx">
+    </div>
+    <div class="modal__actions">
+      <button class="btn btn--blue" onclick="saveBookingPhone('${esc(id)}')">${t("td.phoneSave")}</button>
+      <button class="btn btn--outline" onclick="closeModal()">${t("common.cancel")}</button>
+    </div>`);
+}
+
+function saveBookingPhone(id) {
+  const el = $("#bkPhone");
+  const digits = String((el && el.value) || "").replace(/\D+/g, "");
+  if (digits && (digits.length < 8 || digits.length > 15)) {
+    toast(t("td.phoneBad"), "err");
+    return;
+  }
+  const b = Data.getBookings().find((x) => x.id === id);
+  if (!b) return;
+  Data.updateBooking(id, { phone: digits });
+  closeModal();
+  toast(digits ? t("td.phoneSaved") : t("td.phoneCleared"), "ok");
+  const me = Data.currentUser();
+  if (me && me.role === "teacher") renderTeacher();
+  else renderAdmin();
+}
+
+// رقم الطالب اللي بيدخله بنفسه: بيتحفظ في سجله (refs/<رقم العملية>) وكمان محليًا
+async function saveStudentPhone(user, ref, digits) {
+  const num = String(digits || "").replace(/\D+/g, "");
+  if (!user || !num) return;
+  user.phone = num;
+  const db = Data._load();
+  const hit = (db.users || []).find((x) => x.id === user.id);
+  if (hit) {
+    hit.phone = num;
+    Data._saveLocal();
+  }
+  const key = Data.normRef(ref || studentRefOf(user));
+  if (!key || !Sync.enabled || !Sync._fs) return;
+  try {
+    await Sync._fs.doc("refs/" + key).update({ phone: num });
+  } catch (e) {
+    try {
+      await Sync._fs.doc("refs/" + key).set({ phone: num }, { merge: true });
+    } catch (e2) {
+      console.warn("student phone", e2);
+    }
+  }
+}
+
+// حجز من غير رقم: بنجيب الرقم من سجل الطالب ونحطه على الحجز مرة واحدة
+const _phoneTried = {};
+function bookingRefOf(b) {
+  const u = Data.getUser(b.userId);
+  if (u) return studentRefOf(u);
+  const id = String(b.userId || "");
+  return id.indexOf("ref-") === 0 ? id.slice(4) : "";
+}
+async function backfillBookingPhones() {
+  if (!Sync.enabled || !Sync._fs) return 0;
+  const me = Data.currentUser();
+  if (!me || (me.role !== "teacher" && me.role !== "admin")) return 0;
+  const mine = Data.getBookings().filter(
+    (b) => me.role === "admin" || b.teacherId === me.id,
+  );
+  let n = 0;
+  for (const b of mine) {
+    if (waNumber(b.phone) || _phoneTried[b.id]) continue;
+    _phoneTried[b.id] = true;
+    const u = Data.getUser(b.userId);
+    let num = u ? waNumber(u.phone) : "";
+    if (!num) {
+      const ref = bookingRefOf(b);
+      if (ref) {
+        try {
+          const snap = await Sync._fs.doc("refs/" + ref).get();
+          if (snap && snap.exists) num = waNumber((snap.data() || {}).phone);
+        } catch (e) {
+          /* مفيش صلاحية قراءة، بنكمل */
+        }
+      }
+    }
+    if (num) {
+      Data.updateBooking(b.id, { phone: num });
+      n++;
+    }
+  }
+  if (n && location.hash.indexOf("/teacher") > -1) renderTeacher();
+  return n;
 }
 
 // المدرس بيفتح الجلسة على نفس ميعاد حجز الطالب
@@ -4709,6 +4856,11 @@ function sessionGuestCard(bookingId) {
       <label for="sgRef">${t("js.refLabel")}</label>
       <input class="input" id="sgRef" dir="ltr" style="text-align:left">
     </div>
+    <div class="field">
+      <label for="sgPhone">${t("q.phone")}</label>
+      <input class="input" id="sgPhone" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
+      <p style="font-size:11.5px;color:var(--muted);margin-top:6px">${t("q.phoneHint")}</p>
+    </div>
     <button class="btn btn--blue btn--block" onclick="sessionGuestLogin('${esc(bookingId)}')">${t("js.guestEnter")}</button>
     <p class="exam__hint" style="margin-top:12px"><a href="#/code" style="color:var(--blue);font-weight:700">${t("nav.haveCode")}</a></p>
   </div>`;
@@ -4718,6 +4870,12 @@ function sessionGuestCard(bookingId) {
 async function sessionGuestLogin(bookingId) {
   const email = ($("#sgEmail").value || "").trim();
   const ref = ($("#sgRef").value || "").trim();
+  const pEl = $("#sgPhone");
+  const digits = String((pEl && pEl.value) || "").replace(/\D+/g, "");
+  if (digits && (digits.length < 8 || digits.length > 15)) {
+    toast(t("q.phoneBad"), "err");
+    return;
+  }
   if (!email || !ref) {
     toast(t("q.fillAll"), "err");
     return;
@@ -4770,9 +4928,11 @@ async function sessionGuestLogin(bookingId) {
     }
     me = loc.user;
   }
+  if (digits) me.phone = digits;
   const db = Data._load();
   db.users = (db.users || []).filter((x) => x.id !== me.id).concat([me]);
   Data._saveLocal();
+  if (digits) saveStudentPhone(me, ref, digits);
   Data.setSession(me, true);
   toast(t("q.welcome") + me.name, "ok");
   renderSession(bookingId);
@@ -5717,6 +5877,7 @@ function doScheduleWithStudent() {
 function renderTeacher() {
   const user = Data.currentUser();
   if (!user) return;
+  setTimeout(backfillBookingPhones, 900);
   const myCourses = Data.getCourses().filter((c) => c.teacherId === user.id);
   const myStudents = teacherStudents(user);
   const bookings = Data.getBookings().filter((b) => b.teacherId === user.id);
@@ -8084,6 +8245,9 @@ async function changePassword() {
   window.codeSubmit = async function () {
     const email = ($('#cEmail').value || '').trim();
     const ref = ($('#cRef').value || '').trim();
+    const pEl = $('#cPhone');
+    const digits = String((pEl && pEl.value) || '').replace(/\D+/g, '');
+    if (digits && (digits.length < 8 || digits.length > 15)) { toast(t('q.phoneBad'), 'err'); return; }
     if (!email || !ref) { toast(t('q.fillAll'), 'err'); return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast(t('q.badEmail'), 'err'); return; }
     let me = null;
@@ -8114,6 +8278,13 @@ async function changePassword() {
       const db = Data._load();
       db.users = (db.users || []).filter(x => x.id !== me.id).concat([me]);
       Data._saveLocal();
+    }
+    if (digits) {
+      me.phone = digits;
+      const _db = Data._load();
+      _db.users = (_db.users || []).filter((x) => x.id !== me.id).concat([me]);
+      Data._saveLocal();
+      await saveStudentPhone(me, ref, digits);
     }
     Data.setSession(me, true);
     toast(t('q.welcome') + me.name, 'ok');
