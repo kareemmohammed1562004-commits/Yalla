@@ -34,6 +34,12 @@ const I18N = {
     "ad.studentsList": "قائمة الطلاب",
     "ad.studentsHint": "امسح أي طالب متسجّل بالغلط.",
     "ad.noStudents": "لا يوجد طلاب",
+    "ad.build": "إصدار",
+    "ad.diagUsers": "مستخدمين",
+    "ad.diagStudents": "طلاب",
+    "ad.diagPayments": "دفعات",
+    "ad.diagBookings": "حجوزات",
+    "ad.noStudentsSync": "فيه {p} دفعة و{b} حجز على المنصة، لكن سجلات الطلاب مش واصلة للتطبيق. دي صلاحيات قراءة users في Firebase.",
     "ad.delStudent": "حذف",
     "ad.delStudentTitle": "حذف الطالب",
     "ad.delStudentBody1": "هيتم حذف ",
@@ -376,6 +382,7 @@ const I18N = {
     "sync.errorSub": "شغال محليًا لحد ما الاتصال يرجع",
     "sync.local": "بيانات محلية",
     "sync.localSub": "البيانات محفوظة على الجهاز ده بس",
+    "sync.denied": "مجموعات مقفولة",
     "sync.online": "متصل بـ Firebase",
     "sync.onlineSub": "البيانات مشتركة بين كل الأجهزة",
     "t.cancelEdit": "إلغاء التعديل",
@@ -632,6 +639,12 @@ const I18N = {
     "ad.studentsList": "Students",
     "ad.studentsHint": "Remove any student registered by mistake.",
     "ad.noStudents": "No students",
+    "ad.build": "Build",
+    "ad.diagUsers": "users",
+    "ad.diagStudents": "students",
+    "ad.diagPayments": "payments",
+    "ad.diagBookings": "bookings",
+    "ad.noStudentsSync": "There are {p} payments and {b} bookings on the platform, but the student records are not reaching the app. That is the users read permission in Firebase.",
     "ad.delStudent": "Delete",
     "ad.delStudentTitle": "Delete student",
     "ad.delStudentBody1": "This permanently removes ",
@@ -979,6 +992,7 @@ const I18N = {
     "sync.errorSub": "Running locally until the connection is back",
     "sync.local": "Local data",
     "sync.localSub": "Data is saved on this device only",
+    "sync.denied": "Blocked collections",
     "sync.online": "Connected to Firebase",
     "sync.onlineSub": "Data is shared across all devices",
     "t.cancelEdit": "Cancel edit",
@@ -2039,6 +2053,7 @@ const Sync = {
   _busy: false,
   _again: false,
   _unsubs: [],
+  _denied: {}, // مجموعات Firestore رفضت القراءة — بنسجّلها بدل ما نوقف المزامنة كلها
 
   get enabled() {
     return !!String(FIREBASE_CONFIG.apiKey || "").trim();
@@ -2100,8 +2115,11 @@ const Sync = {
 
     if (flag.exists) {
       const remote = await this._readAll();
-      // لو القاعدة فاضية بالغلط (مفيش مستخدمين) نزرع من جديد
-      if (remote.users && remote.users.length) {
+      // بنطبّق لو أي مجموعة رجعت ببيانات — مش شرط users (ممكن تكون مقفولة)
+      const gotAny = FB_COLLECTIONS.some(
+        (col) => (remote[col] || []).length > 0,
+      );
+      if (gotAny) {
         this._apply(remote);
         this._snapshotLast(Data._load());
         this._listen();
@@ -2139,19 +2157,34 @@ const Sync = {
   async _readAll() {
     const fs = this._fs;
     const out = {};
+    this._denied = {};
     for (const col of FB_COLLECTIONS) {
-      const snap = await fs.collection(col).get();
-      out[col] = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+      try {
+        const snap = await fs.collection(col).get();
+        out[col] = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+      } catch (err) {
+        // مجموعة واحدة مرفوضة مايوقفش الباقي: بنسجّل اسمها وبنكمّل
+        this._denied[col] = (err && (err.code || err.message)) || "denied";
+        out[col] = [];
+        console.warn("Firebase read:", col, this._denied[col]);
+      }
     }
-    const s = await fs.doc("settings/site").get();
-    out.settings = s.exists ? s.data() || {} : {};
+    try {
+      const s = await fs.doc("settings/site").get();
+      out.settings = s.exists ? s.data() || {} : {};
+    } catch (err) {
+      this._denied.settings = (err && (err.code || err.message)) || "denied";
+      out.settings = {};
+      console.warn("Firebase read: settings", this._denied.settings);
+    }
     return out;
   },
 
   _apply(remote) {
+    const local = Data._load();
     this._silent = true;
     Data._db = {
-      users: remote.users || [],
+      users: this._denied.users ? local.users || [] : remote.users || [],
       courses: remote.courses || [],
       bookings: (remote.bookings || [])
         .slice()
@@ -2173,7 +2206,9 @@ const Sync = {
   _listen() {
     const fs = this._fs;
     FB_COLLECTIONS.forEach((col) => {
-      const unsub = fs.collection(col).onSnapshot(
+      let unsub = null;
+      try {
+        unsub = fs.collection(col).onSnapshot(
         (snap) => {
           if (snap.metadata && snap.metadata.hasPendingWrites) return; // كتابتنا إحنا، الواجهة محدّثة أصلًا
           const db = Data._load();
@@ -2218,11 +2253,15 @@ const Sync = {
         },
         (err) => {
           console.warn("Firebase listener:", err);
-          this.state = "error";
-          this.detail = (err && err.code) || "";
+          this._denied[col] = (err && (err.code || err.message)) || "denied";
           refreshSyncStatus();
         },
-      );
+        );
+      } catch (err) {
+        this._denied[col] = (err && (err.code || err.message)) || "denied";
+        console.warn("Firebase listen:", col, this._denied[col]);
+        return;
+      }
       this._unsubs.push(unsub);
     });
 
@@ -2334,8 +2373,11 @@ function refreshSyncStatus() {
     error: ["badge--red", t("sync.error"), t("sync.errorSub")],
   };
   const row = map[Sync.state] || map.local;
+  const blocked = Object.keys(Sync._denied || {});
+  const extra = blocked.length ? t("sync.denied") + ": " + blocked.join(", ") : "";
+  const line = [Sync.detail, extra].filter(Boolean).join(" • ");
   el.innerHTML = `<span class="sync-dot sync-dot--${Sync.state}"></span>
-    <div class="sync-text"><b>${esc(row[1])}</b><span>${esc(row[2])}${Sync.detail ? " • " + esc(Sync.detail) : ""}</span></div>`;
+    <div class="sync-text"><b>${esc(row[1])}</b><span>${esc(row[2])}${line ? " • " + esc(line) : ""}</span></div>`;
 }
 
 /* ============================================================
@@ -5165,6 +5207,28 @@ function monthlyRevenue(approved) {
   return out;
 }
 
+const BUILD_VERSION = "31";
+
+// شريط تشخيص صغير في لوحة الإدارة: إصدار الملف وأرقام اللي وصل للتطبيق
+function adminDiagHTML(studentsCount) {
+  const st = Sync.state || "local";
+  const tone =
+    st === "online" ? "badge--green" : st === "error" ? "badge--red" : "badge--grey";
+  return `<div id="adminDiag" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+    <span class="badge badge--grey">${t("ad.build")} ${BUILD_VERSION}</span>
+    <span class="badge badge--grey">${t("ad.diagUsers")} ${Data.getUsers().length}</span>
+    <span class="badge badge--grey">${t("ad.diagStudents")} ${studentsCount}</span>
+    <span class="badge badge--grey">${t("ad.diagPayments")} ${Data.getPayments().length}</span>
+    <span class="badge badge--grey">${t("ad.diagBookings")} ${Data.getBookings().length}</span>
+    <span class="badge ${tone}">${t("sync." + st)}${Sync.detail ? " • " + esc(Sync.detail) : ""}</span>
+    ${
+      Object.keys(Sync._denied || {}).length
+        ? `<span class="badge badge--red">${t("sync.denied")}: ${esc(Object.keys(Sync._denied).join(", "))}</span>`
+        : ""
+    }
+  </div>`;
+}
+
 function renderAdmin() {
   const user = Data.currentUser();
   if (!user) return;
@@ -5328,6 +5392,7 @@ function renderAdmin() {
   </div>`;
 
   const content = `
+  ${adminDiagHTML(allStudents.length)}
   <div class="stat-grid">
     ${statHTML("green", "users", t("ad.statStudents"), students.length)}
     ${statHTML("blue", "book", t("nav.courses"), courses.length)}
@@ -5392,7 +5457,11 @@ function renderAdmin() {
             <td data-l="${t("f.student")}"><b>${esc(u.name)}</b></td>
             <td data-l="${t("f.email")}" dir="ltr" style="text-align:start">${esc(u.email || "—")}</td>
             <td data-l="${t("th.action")}"><button class="btn btn--danger btn--sm" onclick="askDeleteStudent('${u.id}')">${t("ad.delStudent")}</button></td>
-          </tr>`).join("") : `<tr><td colspan="3"><div class="empty">${t("ad.noStudents")}</div></td></tr>`}</tbody>
+          </tr>`).join("") : `<tr><td colspan="3"><div class="empty">${t("ad.noStudents")}${
+          Data.getPayments().length || Data.getBookings().length
+            ? `<div style="margin-top:8px;font-size:12px;color:#b45309;font-weight:600">${t("ad.noStudentsSync", { p: Data.getPayments().length, b: Data.getBookings().length })}</div>`
+            : ""
+        }</div></td></tr>`}</tbody>
       </table>
     </div>
   </div>
