@@ -4159,7 +4159,13 @@ function studentRefOf(user) {
 const _sessionsFetched = {};
 function refreshStudentSessions(user) {
   const ref = studentRefOf(user);
-  if (!ref || !Sync.enabled || _sessionsFetched[ref]) return;
+  if (
+    !ref ||
+    !Sync.enabled ||
+    typeof Sync.readSessions !== "function" ||
+    _sessionsFetched[ref]
+  )
+    return;
   _sessionsFetched[ref] = true;
   Sync.readSessions(ref).then((list) => {
     if (!list || !list.length) return;
@@ -4714,7 +4720,11 @@ function sessionFallback(bookingId, user) {
     ? Data.getSessions(ref).find((x) => x.id === bookingId)
     : null;
   if (cached) return Object.assign({}, cached, { id: bookingId, sessionOnly: true });
-  if (Sync.enabled && !_sessionReadTried[bookingId]) {
+  if (
+    Sync.enabled &&
+    typeof Sync.readSession === "function" &&
+    !_sessionReadTried[bookingId]
+  ) {
     _sessionReadTried[bookingId] = true;
     Sync.readSession(bookingId).then((doc) => {
       if (!doc) return;
@@ -7544,7 +7554,12 @@ async function changePassword() {
   renderLangButtons();
 
   if (!location.hash) location.hash = "#/";
-  router();
+  // لو صفحة واحدة وقعت، الباقي يكمل وميتعملهوش شاشة بيضا
+  try {
+    router();
+  } catch (e) {
+    console.warn("router:", e);
+  }
   refreshSyncStatus();
 
   // المزامنة مع Firebase (لو الإعدادات مليانة). من غير إعدادات: مفيش أي طلب شبكة.
