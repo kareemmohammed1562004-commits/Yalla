@@ -395,9 +395,6 @@ const I18N = {
     "td.phoneBad": "الرقم لازم يكون بين ٨ و١٥ رقم",
     "td.phoneSaved": "الرقم اتسجل",
     "td.phoneCleared": "الرقم اتشال",
-    "q.phone": "رقم الواتساب",
-    "q.phoneHint": "عشان رابط الجلسة يوصلك على واتساب (اختياري)",
-    "q.phoneBad": "الرقم لازم يكون بين ٨ و١٥ رقم",
     "wa.intro": "جلسة إنجليزي مع يلا — ",
     "wa.link": "رابط الجلسة:",
     "st.noUpcoming": "مفيش مواعيد قادمة",
@@ -1051,9 +1048,6 @@ const I18N = {
     "td.phoneBad": "The number must be 8 to 15 digits",
     "td.phoneSaved": "Number saved",
     "td.phoneCleared": "Number removed",
-    "q.phone": "WhatsApp number",
-    "q.phoneHint": "So the session link reaches you on WhatsApp (optional)",
-    "q.phoneBad": "The number must be 8 to 15 digits",
     "wa.intro": "English session with Yalla — ",
     "wa.link": "Session link:",
     "st.noUpcoming": "No upcoming lessons",
@@ -3721,11 +3715,6 @@ function codeEntryHTML() {
         <label for="cRef">${t("q.code")}</label>
         <input class="input" id="cRef" type="text" placeholder="${t("q.codePh")}" dir="ltr" style="text-align:left">
       </div>
-      <div class="field">
-        <label for="cPhone">${t("q.phone")}</label>
-        <input class="input" id="cPhone" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:left">
-        <p style="font-size:11.5px;color:var(--muted);margin-top:6px">${t("q.phoneHint")}</p>
-      </div>
       <button class="btn btn--blue btn--block" onclick="codeSubmit()">${t("q.submit")}</button>
     </div>
   </div>`;
@@ -3747,12 +3736,6 @@ function codeSubmit() {
     toast(t("q.badEmail"), "err");
     return;
   }
-  const phoneEl = $("#cPhone");
-  const digits = String((phoneEl && phoneEl.value) || "").replace(/\D+/g, "");
-  if (digits && (digits.length < 8 || digits.length > 15)) {
-    toast(t("q.phoneBad"), "err");
-    return;
-  }
   const r = Data.useReference(email, ref);
   if (!r.ok) {
     const key =
@@ -3764,10 +3747,6 @@ function codeSubmit() {
       }[r.reason] || "q.refMissing";
     toast(t(key), "err");
     return;
-  }
-  if (digits) {
-    r.user.phone = digits;
-    saveStudentPhone(r.user, ref, digits);
   }
   Data.setSession(r.user, true);
   toast(t("q.welcome") + r.user.name, "ok");
@@ -4715,70 +4694,6 @@ function saveBookingPhone(id) {
   else renderAdmin();
 }
 
-// رقم الطالب اللي بيدخله بنفسه: بيتحفظ في سجله (refs/<رقم العملية>) وكمان محليًا
-async function saveStudentPhone(user, ref, digits) {
-  const num = String(digits || "").replace(/\D+/g, "");
-  if (!user || !num) return;
-  user.phone = num;
-  const db = Data._load();
-  const hit = (db.users || []).find((x) => x.id === user.id);
-  if (hit) {
-    hit.phone = num;
-    Data._saveLocal();
-  }
-  const key = Data.normRef(ref || studentRefOf(user));
-  if (!key || !Sync.enabled || !Sync._fs) return;
-  try {
-    await Sync._fs.doc("refs/" + key).update({ phone: num });
-  } catch (e) {
-    try {
-      await Sync._fs.doc("refs/" + key).set({ phone: num }, { merge: true });
-    } catch (e2) {
-      console.warn("student phone", e2);
-    }
-  }
-}
-
-// حجز من غير رقم: بنجيب الرقم من سجل الطالب ونحطه على الحجز مرة واحدة
-const _phoneTried = {};
-function bookingRefOf(b) {
-  const u = Data.getUser(b.userId);
-  if (u) return studentRefOf(u);
-  const id = String(b.userId || "");
-  return id.indexOf("ref-") === 0 ? id.slice(4) : "";
-}
-async function backfillBookingPhones() {
-  if (!Sync.enabled || !Sync._fs) return 0;
-  const me = Data.currentUser();
-  if (!me || (me.role !== "teacher" && me.role !== "admin")) return 0;
-  const mine = Data.getBookings().filter(
-    (b) => me.role === "admin" || b.teacherId === me.id,
-  );
-  let n = 0;
-  for (const b of mine) {
-    if (waNumber(b.phone) || _phoneTried[b.id]) continue;
-    _phoneTried[b.id] = true;
-    const u = Data.getUser(b.userId);
-    let num = u ? waNumber(u.phone) : "";
-    if (!num) {
-      const ref = bookingRefOf(b);
-      if (ref) {
-        try {
-          const snap = await Sync._fs.doc("refs/" + ref).get();
-          if (snap && snap.exists) num = waNumber((snap.data() || {}).phone);
-        } catch (e) {
-          /* مفيش صلاحية قراءة، بنكمل */
-        }
-      }
-    }
-    if (num) {
-      Data.updateBooking(b.id, { phone: num });
-      n++;
-    }
-  }
-  if (n && location.hash.indexOf("/teacher") > -1) renderTeacher();
-  return n;
-}
 
 // المدرس بيفتح الجلسة على نفس ميعاد حجز الطالب
 function openSession(id) {
@@ -4856,11 +4771,6 @@ function sessionGuestCard(bookingId) {
       <label for="sgRef">${t("js.refLabel")}</label>
       <input class="input" id="sgRef" dir="ltr" style="text-align:left">
     </div>
-    <div class="field">
-      <label for="sgPhone">${t("q.phone")}</label>
-      <input class="input" id="sgPhone" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
-      <p style="font-size:11.5px;color:var(--muted);margin-top:6px">${t("q.phoneHint")}</p>
-    </div>
     <button class="btn btn--blue btn--block" onclick="sessionGuestLogin('${esc(bookingId)}')">${t("js.guestEnter")}</button>
     <p class="exam__hint" style="margin-top:12px"><a href="#/code" style="color:var(--blue);font-weight:700">${t("nav.haveCode")}</a></p>
   </div>`;
@@ -4870,12 +4780,6 @@ function sessionGuestCard(bookingId) {
 async function sessionGuestLogin(bookingId) {
   const email = ($("#sgEmail").value || "").trim();
   const ref = ($("#sgRef").value || "").trim();
-  const pEl = $("#sgPhone");
-  const digits = String((pEl && pEl.value) || "").replace(/\D+/g, "");
-  if (digits && (digits.length < 8 || digits.length > 15)) {
-    toast(t("q.phoneBad"), "err");
-    return;
-  }
   if (!email || !ref) {
     toast(t("q.fillAll"), "err");
     return;
@@ -4928,11 +4832,9 @@ async function sessionGuestLogin(bookingId) {
     }
     me = loc.user;
   }
-  if (digits) me.phone = digits;
   const db = Data._load();
   db.users = (db.users || []).filter((x) => x.id !== me.id).concat([me]);
   Data._saveLocal();
-  if (digits) saveStudentPhone(me, ref, digits);
   Data.setSession(me, true);
   toast(t("q.welcome") + me.name, "ok");
   renderSession(bookingId);
@@ -5877,7 +5779,6 @@ function doScheduleWithStudent() {
 function renderTeacher() {
   const user = Data.currentUser();
   if (!user) return;
-  setTimeout(backfillBookingPhones, 900);
   const myCourses = Data.getCourses().filter((c) => c.teacherId === user.id);
   const myStudents = teacherStudents(user);
   const bookings = Data.getBookings().filter((b) => b.teacherId === user.id);
@@ -8245,9 +8146,6 @@ async function changePassword() {
   window.codeSubmit = async function () {
     const email = ($('#cEmail').value || '').trim();
     const ref = ($('#cRef').value || '').trim();
-    const pEl = $('#cPhone');
-    const digits = String((pEl && pEl.value) || '').replace(/\D+/g, '');
-    if (digits && (digits.length < 8 || digits.length > 15)) { toast(t('q.phoneBad'), 'err'); return; }
     if (!email || !ref) { toast(t('q.fillAll'), 'err'); return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast(t('q.badEmail'), 'err'); return; }
     let me = null;
@@ -8278,13 +8176,6 @@ async function changePassword() {
       const db = Data._load();
       db.users = (db.users || []).filter(x => x.id !== me.id).concat([me]);
       Data._saveLocal();
-    }
-    if (digits) {
-      me.phone = digits;
-      const _db = Data._load();
-      _db.users = (_db.users || []).filter((x) => x.id !== me.id).concat([me]);
-      Data._saveLocal();
-      await saveStudentPhone(me, ref, digits);
     }
     Data.setSession(me, true);
     toast(t('q.welcome') + me.name, 'ok');
