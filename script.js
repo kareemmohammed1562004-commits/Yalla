@@ -177,6 +177,7 @@ const I18N = {
     "common.confirmed": "مؤكد",
     "common.done": "تمام",
     "common.edit": "تعديل",
+    "common.notSet": "مش محدد",
     "common.emailLabel": "البريد",
     "common.joinLesson": "انضم للمحاضرة",
     "common.lesson1": "درس",
@@ -387,6 +388,7 @@ const I18N = {
     "td.waNoPhone": "مفيش رقم محفوظ — واتساب هيسألك تختار الرقم",
     "td.waNoPhoneHint": "واتساب هيفتح وتختار جهة الاتصال",
     "td.phoneAdd": "ضيف رقم",
+    "td.waOpen": "افتح محادثة واتساب",
     "td.phoneEdit": "رقم الطالب",
     "td.phoneTitle": "رقم واتساب الطالب",
     "td.phoneBody": "الرقم ده هو اللي زرار واتساب هيبعت عليه الجلسة.",
@@ -539,6 +541,7 @@ const I18N = {
     "js.refLabel": "رقم العملية",
     "js.with": "مع",
     "js.teacherLink": "لينك المدرس (لو موجود)",
+    "js.openTab": "افتح الجلسة في تاب جديد",
     "js.note": "الجلسة بتشتغل من المتصفح على طول — مش محتاج تنزّل أي برنامج.",
     "js.openedTitle": "المدرس فتح جلستك",
     "js.subtitle": "مكالمة فيديو من المتصفح، من غير تنزيل أي برنامج",
@@ -827,6 +830,7 @@ const I18N = {
     "common.confirmed": "Confirmed",
     "common.done": "Done",
     "common.edit": "Edit",
+    "common.notSet": "Not set",
     "common.emailLabel": "Email",
     "common.joinLesson": "Join lesson",
     "common.lesson1": "lesson",
@@ -1040,6 +1044,7 @@ const I18N = {
     "td.waNoPhone": "No number saved, WhatsApp will ask you to pick a contact",
     "td.waNoPhoneHint": "WhatsApp opens and you pick the contact",
     "td.phoneAdd": "Add number",
+    "td.waOpen": "Open the WhatsApp chat",
     "td.phoneEdit": "Student number",
     "td.phoneTitle": "Student WhatsApp number",
     "td.phoneBody": "The WhatsApp button sends the session to this number.",
@@ -1195,6 +1200,7 @@ const I18N = {
     "js.refLabel": "Payment reference",
     "js.with": "with",
     "js.teacherLink": "Teacher's link (if any)",
+    "js.openTab": "Open the session in a new tab",
     "js.note": "The room runs in your browser. Nothing to install.",
     "js.openedTitle": "Your teacher opened the session",
     "js.subtitle": "A video call in your browser, nothing to install",
@@ -1894,6 +1900,8 @@ const Data = {
   studentRef(userId, email) {
     const db = this._load();
     const uid = String(userId || "");
+    // حجز الزائر معرّفه ref-<رقم العملية>، فالرقم معروف من غير ما نقرا المدفوعات
+    if (uid.indexOf("ref-") === 0) return this.normRef(uid.slice(4));
     const mail = String(email || "").trim().toLowerCase();
     const ok = (p) => p && p.status === "approved" && p.reference;
     const byId = uid
@@ -3246,21 +3254,35 @@ window.addEventListener("hashchange", router);
 /* ============================================================
    5) الصفحة الرئيسية — Landing
    ============================================================ */
+// المستوى والتقييم: لو مش متسجلين على الدورة منعرضش "undefined" ولا بادج فاضي
+function levelBadgeHTML(c) {
+  const lvl = c && c.level ? String(c.level) : "";
+  if (lvl) return `<span class="badge badge--blue">${esc(lvl)}</span>`;
+  return `<span class="badge" style="background:var(--line,#e8eef6);color:var(--muted)">${t("common.notSet")}</span>`;
+}
+function ratingHTML(c) {
+  const r = Number((c && c.rating) || 0);
+  return `<span class="stars">${icon("star")} ${r ? r.toFixed(1) : "—"}</span>`;
+}
+function lessonCount(c) {
+  return (c && c.lessons ? c.lessons.length : 0);
+}
+
 function courseCardHTML(c) {
   const tch = Data.getUser(c.teacherId);
   return `
   <div class="course-card">
     <a href="#/course/${c.id}" style="display:block;text-decoration:none">${coverHTML(c)}</a>
     <div class="course-card__body">
-      <span class="badge badge--blue">${esc(c.level)}</span>
+      ${levelBadgeHTML(c)}
       <a class="course-card__title" href="#/course/${c.id}"><h3 class="course-card__title">${esc(c.title)}</h3></a>
       <div class="course-card__meta">
-        <span class="stars">${icon("star")} ${c.rating}</span>
+        ${ratingHTML(c)}
         <span class="course-card__price">${money(c.price)}</span>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
         <a class="course-card__teacher" href="#/teacher-profile/${c.teacherId}">${icon("user")} ${esc(tch ? tch.name : "")}</a>
-        <span style="font-size:12px;color:var(--muted)">${c.lessons.length} ${t("common.lessons")}</span>
+        <span style="font-size:12px;color:var(--muted)">${lessonCount(c)} ${t("common.lessons")}</span>
       </div>
     </div>
   </div>`;
@@ -4219,7 +4241,7 @@ function miniCourseHTML(c, enrolled, progress) {
       <b>${esc(c.title)}</b>
       <div class="mini-course__meta">
         <span>${esc(tch ? tch.name : "")}</span>
-        <span>${c.lessons.length} ${t("common.lessons")}</span>
+        <span>${lessonCount(c)} ${t("common.lessons")}</span>
       </div>
       ${
         enrolled
@@ -4584,7 +4606,7 @@ function sessionEmbedURL(b, name) {
   const room = ensureRoom(b);
   const params =
     "config.startWithAudioMuted=true" +
-    "&config.prejoinPageEnabled=true" +
+    "&config.prejoinPageEnabled=false" +
     "&userInfo.displayName=" +
     encodeURIComponent(JSON.stringify(name || ""));
   return "https://meet.jit.si/" + encodeURIComponent(room) + "#" + params;
@@ -4604,10 +4626,7 @@ function bookingJoinHTML(b, small) {
 function teacherSessionButtonsHTML(b) {
   const gate = sessionGateFor(b);
   if (gate === "none") return "";
-  if (gate === "early")
-    return `<button class="btn btn--outline btn--sm" style="white-space:nowrap" disabled title="${esc(t("js.opensAt"))}">${icon("video")} ${t("td.notYetShort")}</button>`;
-  if (gate === "late")
-    return `<button class="btn btn--outline btn--sm" style="white-space:nowrap" disabled title="${esc(t("js.ended"))}">${icon("video")} ${t("td.endedShort")}</button>`;
+  // المدرس يقدر يفتح جلسته في أي وقت، مش مستني آخر ١٥ دقيقة
   if (sessionStarted(b)) return bookingJoinHTML(b, true);
   return `<button class="btn btn--teal btn--sm" onclick="openSession('${esc(b.id)}')">${icon("video")} ${t("td.openSessionBtn")}</button>`;
 }
@@ -4654,9 +4673,13 @@ function sessionShareBtnHTML(b) {
     : "https://wa.me/?text=" + encodeURIComponent(text);
   const me = Data.currentUser();
   const canEdit = !!(me && (me.role === "teacher" || me.role === "admin"));
-  const phoneLink = canEdit
-    ? `<a href="javascript:void(0)" onclick="askBookingPhone('${esc(b.id)}')" title="${esc(t("td.phoneEdit"))}" style="font-size:11.5px;font-weight:700;color:var(--blue);text-decoration:underline;white-space:nowrap;direction:ltr">${num ? esc(b.phone) : t("td.phoneAdd")}</a>`
+  // الرقم نفسه بيفتح محادثة واتساب على طول (wa.me بيفتح الشات من غير ما تحفظ الرقم)،
+  // و"تعديل" جنبه بيفتح خانة الرقم زي الأول
+  const editLink = `<a href="javascript:void(0)" onclick="askBookingPhone('${esc(b.id)}')" title="${esc(t("td.phoneEdit"))}" style="font-size:11.5px;font-weight:700;color:var(--blue);text-decoration:underline;white-space:nowrap">${num ? t("common.edit") : t("td.phoneAdd")}</a>`;
+  const numLink = num
+    ? `<a href="https://wa.me/${num}" target="_blank" rel="noopener" dir="ltr" title="${esc(t("td.waOpen"))}" style="font-size:12px;font-weight:700;color:var(--teal,#0f766e);text-decoration:underline;white-space:nowrap">${esc(b.phone)}</a>`
     : "";
+  const phoneLink = canEdit ? numLink + editLink : "";
   const hint = num
     ? ""
     : `<div style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.6">${t("td.waNoPhoneHint")}</div>`;
@@ -4711,7 +4734,7 @@ function openSession(id) {
   const opened = Data.getBookings().find((x) => x.id === id);
   if (opened) Sync.pushSession(opened);
   toast(t("td.sessionOpened"), "ok");
-  renderTeacher();
+  location.hash = "#/session/" + id;
 }
 
 // إشعار الطالب إن المدرس فتح الجلسة (من نفس الحجز، مش من جدول جديد)
@@ -4919,9 +4942,11 @@ function renderSession(bookingId) {
       <span>${t("js.with")} <b>${esc(tch ? tch.name : "")}</b></span>
     </div>
     ${
-      b.meetLink
-        ? `<div style="margin-top:10px"><a class="btn btn--outline btn--sm" href="${esc(b.meetLink)}" target="_blank" rel="noopener">${icon("video")} ${t("js.teacherLink")}</a></div>`
-        : ""
+      sessionOpen(b)
+        ? `<div style="margin-top:10px"><a class="btn btn--teal btn--sm" href="${esc(sessionEmbedURL(b, who))}" target="_blank" rel="noopener">${icon("video")} ${t("js.openTab")}</a></div>`
+        : b.meetLink
+          ? `<div style="margin-top:10px"><a class="btn btn--outline btn--sm" href="${esc(b.meetLink)}" target="_blank" rel="noopener">${icon("video")} ${t("js.teacherLink")}</a></div>`
+          : ""
     }
   </div>`;
   const isTeacherView = !!(user && b.teacherId === user.id);
@@ -4935,7 +4960,7 @@ function renderSession(bookingId) {
     ? `${waitLine}<iframe src="${esc(sessionEmbedURL(b, who))}"
         allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
         allowfullscreen
-        style="width:100%;height:min(72vh,720px);min-height:420px;border:0;border-radius:16px;background:#0b1220"></iframe>
+        style="width:100%;height:calc(100vh - 300px);min-height:460px;border:0;border-radius:16px;background:#0b1220"></iframe>
       <p style="font-size:11.5px;color:var(--muted);margin-top:10px">${t("js.note")}</p>`
     : `<div class="card"><div class="empty">${icon("clock")} ${esc(sessionHint(b))}</div></div>`;
   el.innerHTML = shell(
@@ -5872,10 +5897,10 @@ function renderTeacher() {
                     (c) => `
             <tr>
               <td data-l=""><b>${esc(c.title)}</b></td>
-              <td data-l="${t("th.level")}"><span class="badge badge--blue">${esc(c.level)}</span></td>
-              <td data-l="${t("nav.students")}">${c.students}</td>
+              <td data-l="${t("th.level")}">${levelBadgeHTML(c)}</td>
+              <td data-l="${t("nav.students")}">${Number(c.students) || 0}</td>
               <td data-l="${t("th.price")}">${money(c.price)}</td>
-              <td data-l="${t("th.rating")}"><span class="stars">${icon("star")} ${c.rating}</span></td>
+              <td data-l="${t("th.rating")}">${ratingHTML(c)}</td>
             </tr>`,
                   )
                   .join("")
@@ -6891,9 +6916,9 @@ function renderCourse(id) {
   const content = `
   <div class="course-head">
     <div class="course-head__title">
-      <span class="badge badge--blue">${esc(c.level)}</span>
+      ${levelBadgeHTML(c)}
       <h2>${esc(c.title)}</h2>
-      <span class="stars">${icon("star")} ${c.rating}</span>
+      ${ratingHTML(c)}
     </div>
     <div class="course-teacher">
       <div class="avatar avatar--sm">${initials(tch ? tch.name : "")}</div>
@@ -6944,7 +6969,7 @@ function renderCourse(id) {
         <div class="tab-pane active" id="tab-ov">
           <p>${esc(c.desc)}</p>
           <ul style="margin-top:10px;display:flex;flex-direction:column;gap:6px">
-            <li>${icon("check")} ${c.lessons.length} ${t("c.liLessons")}${c.hours} ${t("c.liHours")}</li>
+            <li>${icon("check")} ${lessonCount(c)} ${t("c.liLessons")}${c.hours || ""} ${t("c.liHours")}</li>
             <li>${icon("check")} ${t("c.liExercises")}</li>
             <li>${icon("check")} ${t("c.liFollow")}</li>
           </ul>
@@ -6976,7 +7001,7 @@ function renderCourse(id) {
     <div class="card">
       <div class="card__head">
         <span class="card__title">${t("c.content")}</span>
-        <span style="font-size:11.5px;color:var(--muted)">${c.lessons.length} ${t("common.lesson1")}</span>
+        <span style="font-size:11.5px;color:var(--muted)">${lessonCount(c)} ${t("common.lesson1")}</span>
       </div>
       <div class="lesson-list">${lessonRows}</div>
       ${
