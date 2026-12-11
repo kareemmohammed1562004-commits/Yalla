@@ -1841,6 +1841,7 @@ const Data = {
       u.status = "active";
       p.userId = u.id;
       if (!p.userEmail) p.userEmail = u.email;
+      if (!u.phone && p.phone) u.phone = p.phone;
       if (p.courseId) {
         u.courses = u.courses || [];
         if (!u.courses.includes(p.courseId)) u.courses.push(p.courseId);
@@ -1853,6 +1854,7 @@ const Data = {
       if (b) {
         b.status = "upcoming";
         if (u) b.userId = u.id;
+        if (!b.phone && p.phone) b.phone = p.phone;
       }
     }
     this._save();
@@ -7084,7 +7086,7 @@ function renderBooking(teacherId) {
       </div>
       <div class="field" style="margin-top:16px">
         <label for="bkPhone">${t("bk.phoneLabel")}</label>
-        <input class="input" id="bkPhone" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
+        <input class="input" id="bkPhone" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx" value="${esc((Data.currentUser() || {}).phone || "")}">
         <p style="font-size:11.5px;color:var(--muted);margin-top:6px">${t("bk.phoneHint")}</p>
       </div>
       <div class="note">${icon("info")}
@@ -7459,6 +7461,12 @@ function drawMethodPanel() {
         <p style="font-size:11.5px;color:var(--muted);margin-top:6px">${t("pay.referenceHint")}</p>
       </div>
 
+      <div class="field" style="margin-top:14px">
+        <label for="payPhone">${t("bk.phoneLabel")}</label>
+        <input class="input" id="payPhone" type="tel" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx" value="${esc((Data.currentUser() || {}).phone || "")}">
+        <p style="font-size:11.5px;color:var(--muted);margin-top:6px">${t("bk.phoneHint")}</p>
+      </div>
+
       <label class="upload" for="receiptInput">
         ${icon("upload")}
         <b>${t("pay.uploadReceipt")}</b>
@@ -7578,6 +7586,14 @@ function submitPayment() {
     toast(t("pay.needReceipt"), "err");
     return;
   }
+  const phEl = $("#payPhone");
+  const rawPhone = String((phEl && phEl.value) || "").replace(/\D+/g, "");
+  const phone = waNumber(rawPhone) ? rawPhone : "";
+  if (!phone) {
+    toast(t("bk.phoneBad"), "err");
+    if (phEl) phEl.focus();
+    return;
+  }
   if (Data.refTaken(ref)) {
     toast(t("pay.refTaken"), "err");
     return;
@@ -7606,6 +7622,7 @@ function submitPayment() {
   }
 
   const student = Data.ensureStudent(name, email);
+  if (student && student.phone !== phone) Data.updateUser(student.id, { phone: phone });
   if (slotAt) {
     const bk = Data.addBooking({
       userId: student.id,
@@ -7616,6 +7633,7 @@ function submitPayment() {
       duration: 60,
       status: "pending",
       slot: pickState.slot,
+      phone: phone,
     });
     bkId = bk.id;
   }
@@ -7631,6 +7649,7 @@ function submitPayment() {
     amount: target.amount,
     reference: ref,
     receipt: payState.receipt,
+    phone: phone,
     slotAt: slotAt,
     slotLabel: slotLabel,
     bookingId: bkId,
